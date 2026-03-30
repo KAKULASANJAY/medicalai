@@ -388,6 +388,66 @@ def download_sample_dataset(dataset_name: str = "chest_xray") -> str:
             2. Download and extract to: data/retinal/
             3. Multi-class classification (5 severity levels)
             """
+        },
+        "ct_scan": {
+            "name": "COVID-19 CT Scan Dataset",
+            "source": "Kaggle",
+            "url": "https://www.kaggle.com/datasets/plameneduardo/sarscov2-ctscan-dataset",
+            "size": "~1 GB",
+            "classes": ["COVID", "non-COVID"],
+            "instructions": """
+            1. Go to https://www.kaggle.com/datasets/plameneduardo/sarscov2-ctscan-dataset
+            2. Click 'Download' (requires Kaggle account)
+            3. Extract to: data/ct_scan/
+            4. Structure should be:
+               data/ct_scan/
+                   train/
+                       COVID/
+                       non-COVID/
+                   test/
+                       COVID/
+                       non-COVID/
+            
+            Alternative: Lung CT Dataset
+            URL: https://www.kaggle.com/datasets/mohamedhany/chest-ctscan-images
+            Classes: Adenocarcinoma, Large cell carcinoma, Normal, Squamous cell carcinoma
+            """
+        },
+        "dermoscopy": {
+            "name": "Skin Lesion Classification (HAM10000)",
+            "source": "Kaggle",
+            "url": "https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000",
+            "size": "~2.5 GB",
+            "classes": ["akiec", "bcc", "bkl", "df", "mel", "nv", "vasc"],
+            "class_names": {
+                "akiec": "Actinic Keratoses (pre-cancerous)",
+                "bcc": "Basal Cell Carcinoma",
+                "bkl": "Benign Keratosis",
+                "df": "Dermatofibroma",
+                "mel": "Melanoma",
+                "nv": "Melanocytic Nevi (normal mole)",
+                "vasc": "Vascular Lesions"
+            },
+            "instructions": """
+            1. Go to https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000
+            2. Click 'Download' (requires Kaggle account)
+            3. Extract to: data/dermoscopy/
+            4. This dataset includes CSV with metadata
+            5. Structure should be:
+               data/dermoscopy/
+                   train/
+                       akiec/
+                       bcc/
+                       bkl/
+                       df/
+                       mel/
+                       nv/
+                       vasc/
+                   test/
+                       (same structure)
+            
+            Note: 7-class classification for skin lesion types
+            """
         }
     }
     
@@ -417,5 +477,5 @@ if __name__ == "__main__":
     
     # Show available datasets
     print("\nAvailable datasets for download:")
-    for dataset in ["chest_xray", "brain_mri", "retinal"]:
+    for dataset in ["chest_xray", "brain_mri", "retinal", "ct_scan", "dermoscopy"]:
         download_sample_dataset(dataset)

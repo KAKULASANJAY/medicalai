@@ -136,7 +136,9 @@ AUGMENTATION_CONFIG = {
 # DATASET CONFIGURATIONS (As per PDF - Aligned Datasets)
 # ============================================================================
 DATASETS = {
-    # Primary datasets mentioned in PDF
+    # ========================================================================
+    # CHEST X-RAY DATASETS
+    # ========================================================================
     "nih_chest_xray": {
         "name": "NIH Chest X-Ray Dataset",
         "url": "https://www.kaggle.com/datasets/nih-chest-xrays/data",
@@ -156,31 +158,6 @@ DATASETS = {
         "modality": "xray",
         "classification": "binary"
     },
-    "diabetic_retinopathy": {
-        "name": "Diabetic Retinopathy Detection",
-        "url": "https://www.kaggle.com/c/diabetic-retinopathy-detection",
-        "classes": ["No DR", "Mild", "Moderate", "Severe", "Proliferative DR"],
-        "description": "High-resolution retinal fundus photographs",
-        "modality": "retinal_fundus",
-        "classification": "multiclass"
-    },
-    "mura": {
-        "name": "MURA - Musculoskeletal Radiographs",
-        "url": "https://stanfordmlgroup.github.io/competitions/mura/",
-        "classes": ["Normal", "Abnormal"],
-        "description": "40,561 musculoskeletal radiographs from 14,863 studies",
-        "modality": "xray",
-        "classification": "binary"
-    },
-    # Additional datasets for comprehensive coverage
-    "brain_mri_tumor": {
-        "name": "Brain MRI Tumor Detection",
-        "url": "https://www.kaggle.com/datasets/navoneel/brain-mri-images-for-brain-tumor-detection",
-        "classes": ["No Tumor", "Tumor"],
-        "description": "Brain MRI images for tumor detection",
-        "modality": "mri",
-        "classification": "binary"
-    },
     "chest_xray_pneumonia": {
         "name": "Chest X-Ray Pneumonia (Kermany)",
         "url": "https://www.kaggle.com/datasets/paultimothymooney/chest-xray-pneumonia",
@@ -189,6 +166,246 @@ DATASETS = {
         "modality": "xray",
         "classification": "binary"
     },
+    "vinbigdata_chest_xray": {
+        "name": "VinBigData Chest X-Ray Abnormalities Detection",
+        "url": "https://www.kaggle.com/c/vinbigdata-chest-xray-abnormalities-detection",
+        "classes": ["No Finding", "Aortic Enlargement", "Atelectasis", "Calcification",
+                   "Cardiomegaly", "Consolidation", "ILD", "Infiltration", "Lung Opacity",
+                   "Nodule/Mass", "Pleural Effusion", "Pleural Thickening", "Pneumothorax",
+                   "Pulmonary Fibrosis"],
+        "description": "18,000 chest X-ray images with 14 types of thoracic abnormalities",
+        "modality": "xray",
+        "classification": "multiclass"
+    },
+    "tuberculosis_chest_xray": {
+        "name": "Tuberculosis Chest X-Ray Dataset",
+        "url": "https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset",
+        "classes": ["Normal", "Tuberculosis"],
+        "description": "4,200 chest X-ray images for TB detection",
+        "modality": "xray",
+        "classification": "binary"
+    },
+    
+    # ========================================================================
+    # BRAIN MRI DATASETS
+    # ========================================================================
+    "brain_mri_tumor": {
+        "name": "Brain MRI Tumor Detection",
+        "url": "https://www.kaggle.com/datasets/navoneel/brain-mri-images-for-brain-tumor-detection",
+        "classes": ["No Tumor", "Tumor"],
+        "description": "Brain MRI images for tumor detection",
+        "modality": "mri",
+        "classification": "binary"
+    },
+    "brain_tumor_classification": {
+        "name": "Brain Tumor Classification (MRI)",
+        "url": "https://www.kaggle.com/datasets/sartajbhuvaji/brain-tumor-classification-mri",
+        "classes": ["Glioma", "Meningioma", "No Tumor", "Pituitary"],
+        "description": "7,023 brain MRI images with 4-class classification",
+        "modality": "mri",
+        "classification": "multiclass"
+    },
+    "brain_tumor_mri_dataset": {
+        "name": "Brain Tumor MRI Dataset",
+        "url": "https://www.kaggle.com/datasets/masoudnickparvar/brain-tumor-mri-dataset",
+        "classes": ["Glioma", "Meningioma", "No Tumor", "Pituitary"],
+        "description": "Large brain tumor MRI dataset with 7,023 images",
+        "modality": "mri",
+        "classification": "multiclass"
+    },
+    "alzheimer_mri": {
+        "name": "Alzheimer's Disease MRI Dataset",
+        "url": "https://www.kaggle.com/datasets/tourist55/alzheimers-dataset-4-class-of-images",
+        "classes": ["Mild Demented", "Moderate Demented", "Non Demented", "Very Mild Demented"],
+        "description": "6,400 MRI images for Alzheimer's disease classification",
+        "modality": "mri",
+        "classification": "multiclass"
+    },
+    
+    # ========================================================================
+    # CT SCAN DATASETS
+    # ========================================================================
+    "covid19_ct_scan": {
+        "name": "COVID-19 CT Scan Dataset",
+        "url": "https://www.kaggle.com/datasets/plameneduardo/sarscov2-ctscan-dataset",
+        "classes": ["COVID", "Non-COVID"],
+        "description": "2,482 CT scan images for COVID-19 detection",
+        "modality": "ct_scan",
+        "classification": "binary"
+    },
+    "lung_ct_cancer": {
+        "name": "Chest CT-Scan Images (Lung Cancer)",
+        "url": "https://www.kaggle.com/datasets/mohamedhanyyy/chest-ctscan-images",
+        "classes": ["Adenocarcinoma", "Large Cell Carcinoma", "Normal", "Squamous Cell Carcinoma"],
+        "description": "1,000+ CT scan images for lung cancer classification",
+        "modality": "ct_scan",
+        "classification": "multiclass"
+    },
+    "ircad_liver_ct": {
+        "name": "3D-IRCADb Liver CT Dataset",
+        "url": "https://www.kaggle.com/datasets/prathameshsalunke/ircad-dataset",
+        "classes": ["Liver", "Tumor", "Portal Vein", "Hepatic Veins"],
+        "description": "3D CT scans for liver and tumor segmentation",
+        "modality": "ct_scan",
+        "classification": "segmentation"
+    },
+    "kidney_ct_scan": {
+        "name": "CT Kidney Dataset (Normal-Cyst-Tumor-Stone)",
+        "url": "https://www.kaggle.com/datasets/nazmul0087/ct-kidney-dataset-normal-cyst-tumor-and-stone",
+        "classes": ["Normal", "Cyst", "Tumor", "Stone"],
+        "description": "12,446 CT images for kidney disease classification",
+        "modality": "ct_scan",
+        "classification": "multiclass"
+    },
+    "head_ct_hemorrhage": {
+        "name": "Head CT Hemorrhage Detection",
+        "url": "https://www.kaggle.com/datasets/felipekitamura/head-ct-hemorrhage",
+        "classes": ["Normal", "Hemorrhage"],
+        "description": "Head CT images for intracranial hemorrhage detection",
+        "modality": "ct_scan",
+        "classification": "binary"
+    },
+    
+    # ========================================================================
+    # RETINAL/FUNDUS DATASETS
+    # ========================================================================
+    "diabetic_retinopathy": {
+        "name": "Diabetic Retinopathy Detection",
+        "url": "https://www.kaggle.com/c/diabetic-retinopathy-detection",
+        "classes": ["No DR", "Mild", "Moderate", "Severe", "Proliferative DR"],
+        "description": "High-resolution retinal fundus photographs",
+        "modality": "retinal_fundus",
+        "classification": "multiclass"
+    },
+    "diabetic_retinopathy_224": {
+        "name": "Diabetic Retinopathy 224x224 Gaussian Filtered",
+        "url": "https://www.kaggle.com/datasets/sovitrath/diabetic-retinopathy-224x224-gaussian-filtered",
+        "classes": ["No_DR", "Mild", "Moderate", "Severe", "Proliferate_DR"],
+        "description": "Pre-processed 224x224 retinal images with Gaussian filtering",
+        "modality": "retinal_fundus",
+        "classification": "multiclass"
+    },
+    "aptos_blindness": {
+        "name": "APTOS 2019 Blindness Detection",
+        "url": "https://www.kaggle.com/c/aptos2019-blindness-detection",
+        "classes": ["No DR", "Mild", "Moderate", "Severe", "Proliferative DR"],
+        "description": "3,662 retinal images for diabetic retinopathy severity grading",
+        "modality": "retinal_fundus",
+        "classification": "multiclass"
+    },
+    "glaucoma_detection": {
+        "name": "Glaucoma Detection Dataset",
+        "url": "https://www.kaggle.com/datasets/sshikamaru/glaucoma-detection",
+        "classes": ["Normal", "Glaucoma"],
+        "description": "Retinal fundus images for glaucoma detection",
+        "modality": "retinal_fundus",
+        "classification": "binary"
+    },
+    "ocular_disease_recognition": {
+        "name": "Ocular Disease Recognition (ODIR)",
+        "url": "https://www.kaggle.com/datasets/andrewmvd/ocular-disease-recognition-odir5k",
+        "classes": ["Normal", "Diabetes", "Glaucoma", "Cataract", "AMD", "Hypertension", "Myopia", "Other"],
+        "description": "5,000 fundus images covering 8 ocular conditions",
+        "modality": "retinal_fundus",
+        "classification": "multiclass"
+    },
+    "retinal_oct": {
+        "name": "Retinal OCT Images",
+        "url": "https://www.kaggle.com/datasets/paultimothymooney/kermany2018",
+        "classes": ["CNV", "DME", "DRUSEN", "NORMAL"],
+        "description": "84,495 retinal OCT images for disease classification",
+        "modality": "retinal_oct",
+        "classification": "multiclass"
+    },
+    
+    # ========================================================================
+    # DERMOSCOPY / SKIN DATASETS
+    # ========================================================================
+    "skin_cancer_ham10000": {
+        "name": "Skin Cancer MNIST HAM10000",
+        "url": "https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000",
+        "classes": ["akiec", "bcc", "bkl", "df", "mel", "nv", "vasc"],
+        "class_names": {
+            "akiec": "Actinic Keratoses (pre-cancerous)",
+            "bcc": "Basal Cell Carcinoma",
+            "bkl": "Benign Keratosis",
+            "df": "Dermatofibroma",
+            "mel": "Melanoma",
+            "nv": "Melanocytic Nevi (mole)",
+            "vasc": "Vascular Lesions"
+        },
+        "description": "10,015 dermoscopic images of 7 skin lesion types",
+        "modality": "dermoscopy",
+        "classification": "multiclass"
+    },
+    "isic_skin_cancer": {
+        "name": "ISIC Skin Cancer Detection",
+        "url": "https://www.kaggle.com/datasets/nodoubttome/skin-cancer9-classesisic",
+        "classes": ["Melanoma", "Melanocytic Nevus", "Basal Cell Carcinoma", 
+                   "Actinic Keratosis", "Benign Keratosis", "Dermatofibroma",
+                   "Vascular Lesion", "Squamous Cell Carcinoma", "None"],
+        "description": "ISIC archive skin lesion images for cancer detection",
+        "modality": "dermoscopy",
+        "classification": "multiclass"
+    },
+    "skin_lesion_binary": {
+        "name": "Skin Lesion Binary Classification",
+        "url": "https://www.kaggle.com/datasets/fanconic/skin-cancer-malignant-vs-benign",
+        "classes": ["Benign", "Malignant"],
+        "description": "Binary skin cancer classification dataset",
+        "modality": "dermoscopy",
+        "classification": "binary"
+    },
+    "dermnet_skin_disease": {
+        "name": "DermNet Skin Disease Dataset",
+        "url": "https://www.kaggle.com/datasets/shubhamgoel27/dermnet",
+        "classes": ["Acne", "Eczema", "Psoriasis", "Tinea", "Vitiligo", "Warts", 
+                   "Melanoma", "Basal Cell Carcinoma", "And more..."],
+        "description": "19,500 images covering 23 skin disease categories",
+        "modality": "dermoscopy",
+        "classification": "multiclass"
+    },
+    
+    # ========================================================================
+    # BONE / MUSCULOSKELETAL X-RAY DATASETS
+    # ========================================================================
+    "mura": {
+        "name": "MURA - Musculoskeletal Radiographs",
+        "url": "https://stanfordmlgroup.github.io/competitions/mura/",
+        "classes": ["Normal", "Abnormal"],
+        "description": "40,561 musculoskeletal radiographs from 14,863 studies",
+        "modality": "xray",
+        "classification": "binary"
+    },
+    "bone_fracture_xray": {
+        "name": "Bone Fracture Multi-Region X-Ray",
+        "url": "https://www.kaggle.com/datasets/bmadushanirodrigo/fracture-multi-region-x-ray-data",
+        "classes": ["Fractured", "Normal"],
+        "description": "X-ray images of multiple bone regions for fracture detection",
+        "modality": "xray",
+        "classification": "binary"
+    },
+    "bone_fracture_detection": {
+        "name": "Bone Fracture Detection Dataset",
+        "url": "https://www.kaggle.com/datasets/pkdarabi/bone-fracture-detection-computer-vision-project",
+        "classes": ["Elbow Positive", "Finger Positive", "Forearm Positive", 
+                   "Hand Positive", "Humerus Positive", "Shoulder Positive", "Wrist Positive"],
+        "description": "Multi-region bone fracture detection with localization",
+        "modality": "xray",
+        "classification": "multiclass"
+    },
+    "knee_osteoarthritis": {
+        "name": "Knee Osteoarthritis Dataset",
+        "url": "https://www.kaggle.com/datasets/shashwatwork/knee-osteoarthritis-dataset-with-severity",
+        "classes": ["Normal", "Doubtful", "Mild", "Moderate", "Severe"],
+        "description": "Knee X-rays with KL grading for osteoarthritis severity",
+        "modality": "xray",
+        "classification": "multiclass"
+    },
+    
+    # ========================================================================
+    # HISTOPATHOLOGY DATASETS
+    # ========================================================================
     "histopathology_breast": {
         "name": "Breast Histopathology Images",
         "url": "https://www.kaggle.com/datasets/paultimothymooney/breast-histopathology-images",
@@ -196,6 +413,132 @@ DATASETS = {
         "description": "277,524 patches from 162 whole mount slide images",
         "modality": "histopathology",
         "classification": "binary"
+    },
+    "breakhis_breast_cancer": {
+        "name": "BreakHis Breast Cancer Histopathological",
+        "url": "https://www.kaggle.com/datasets/ambarish/breakhis",
+        "classes": ["Benign", "Malignant"],
+        "subclasses": ["Adenosis", "Fibroadenoma", "Phyllodes Tumor", "Tubular Adenoma",
+                      "Ductal Carcinoma", "Lobular Carcinoma", "Mucinous Carcinoma", "Papillary Carcinoma"],
+        "description": "9,109 microscopic images at multiple magnifications",
+        "modality": "histopathology",
+        "classification": "binary"
+    },
+    "colon_cancer_histopathology": {
+        "name": "Colon Cancer Histopathology",
+        "url": "https://www.kaggle.com/datasets/andrewmvd/lung-and-colon-cancer-histopathological-images",
+        "classes": ["Colon Adenocarcinoma", "Colon Benign Tissue", 
+                   "Lung Adenocarcinoma", "Lung Benign Tissue", "Lung Squamous Cell Carcinoma"],
+        "description": "25,000 histopathological images of lung and colon",
+        "modality": "histopathology",
+        "classification": "multiclass"
+    },
+    
+    # ========================================================================
+    # ULTRASOUND DATASETS
+    # ========================================================================
+    "breast_ultrasound": {
+        "name": "Breast Ultrasound Images Dataset",
+        "url": "https://www.kaggle.com/datasets/aryashah2k/breast-ultrasound-images-dataset",
+        "classes": ["Normal", "Benign", "Malignant"],
+        "description": "780 breast ultrasound images from 600 patients",
+        "modality": "ultrasound",
+        "classification": "multiclass"
+    },
+    "fetal_ultrasound": {
+        "name": "Fetal Head Ultrasound Dataset",
+        "url": "https://www.kaggle.com/datasets/ashishsainindia/fetal-head-measurement",
+        "classes": ["Brain", "Abdomen", "Femur"],
+        "description": "Fetal ultrasound images for anatomy classification",
+        "modality": "ultrasound",
+        "classification": "multiclass"
+    },
+    "thyroid_ultrasound": {
+        "name": "Thyroid Ultrasound Images",
+        "url": "https://www.kaggle.com/datasets/dasmehdixtr/ddti-thyroid-ultrasound-images",
+        "classes": ["Benign", "Malignant"],
+        "description": "Thyroid nodule ultrasound images for cancer detection",
+        "modality": "ultrasound",
+        "classification": "binary"
+    },
+    
+    # ========================================================================
+    # MAMMOGRAPHY DATASETS
+    # ========================================================================
+    "cbis_ddsm_mammography": {
+        "name": "CBIS-DDSM Mammography Dataset",
+        "url": "https://www.kaggle.com/datasets/awsaf49/cbis-ddsm-breast-cancer-image-dataset",
+        "classes": ["Benign", "Malignant"],
+        "description": "Curated Breast Imaging Subset of DDSM mammograms",
+        "modality": "mammography",
+        "classification": "binary"
+    },
+    "inbreast_mammography": {
+        "name": "INbreast Mammography Dataset",
+        "url": "https://www.kaggle.com/datasets/ramanathansp20/inbreast-dataset",
+        "classes": ["Normal", "Benign", "Malignant"],
+        "description": "High-quality mammography images with annotations",
+        "modality": "mammography",
+        "classification": "multiclass"
+    },
+    "vindr_mammo": {
+        "name": "VinDr-Mammo Dataset",
+        "url": "https://www.kaggle.com/datasets/cjinny/vindr-mammo",
+        "classes": ["BI-RADS 1", "BI-RADS 2", "BI-RADS 3", "BI-RADS 4", "BI-RADS 5"],
+        "description": "5,000 mammography exams with BI-RADS assessment",
+        "modality": "mammography",
+        "classification": "multiclass"
+    },
+    
+    # ========================================================================
+    # DENTAL X-RAY DATASETS
+    # ========================================================================
+    "dental_xray": {
+        "name": "Dental X-Ray Dataset",
+        "url": "https://www.kaggle.com/datasets/pushpakhinglaspure/dental-xray-images",
+        "classes": ["Cavity", "Fillings", "Implant", "Normal"],
+        "description": "Dental panoramic X-ray images for dental condition detection",
+        "modality": "xray",
+        "classification": "multiclass"
+    },
+    "teeth_segmentation": {
+        "name": "Teeth Segmentation Dataset",
+        "url": "https://www.kaggle.com/datasets/humansintheloop/teeth-segmentation-on-dental-xray-images",
+        "classes": ["Teeth", "Background"],
+        "description": "Dental X-rays with teeth segmentation masks",
+        "modality": "xray",
+        "classification": "segmentation"
+    },
+    
+    # ========================================================================
+    # GENERAL / MULTI-ORGAN DATASETS
+    # ========================================================================
+    "medmnist": {
+        "name": "MedMNIST Collection",
+        "url": "https://www.kaggle.com/datasets/andrewmvd/medical-mnist",
+        "classes": ["Various per subset"],
+        "description": "Standardized biomedical images across 12 datasets (28x28)",
+        "modality": "mixed",
+        "classification": "multiclass"
+    },
+    "chexpert": {
+        "name": "CheXpert Dataset",
+        "url": "https://stanfordmlgroup.github.io/competitions/chexpert/",
+        "classes": ["No Finding", "Enlarged Cardiomediastinum", "Cardiomegaly", 
+                   "Lung Opacity", "Lung Lesion", "Edema", "Consolidation", 
+                   "Pneumonia", "Atelectasis", "Pneumothorax", "Pleural Effusion", 
+                   "Pleural Other", "Fracture", "Support Devices"],
+        "description": "224,316 chest radiographs from 65,240 patients",
+        "modality": "xray",
+        "classification": "multiclass"
+    },
+    "mimic_cxr": {
+        "name": "MIMIC-CXR Database",
+        "url": "https://physionet.org/content/mimic-cxr/2.0.0/",
+        "classes": ["Multiple chest findings"],
+        "description": "377,110 chest X-rays from 65,379 patients (requires credentialing)",
+        "modality": "xray",
+        "classification": "multiclass"
     }
 }
 
@@ -229,6 +572,38 @@ CLINICAL_CONFIG = {
         "normal": "No abnormality detected"
     },
     "disclaimer": "This AI system is a Clinical Decision Support Tool. All predictions must be verified by qualified medical professionals. This is NOT a replacement for professional medical diagnosis."
+}
+
+# ============================================================================
+# MONGODB DATABASE SETTINGS
+# ============================================================================
+MONGODB_CONFIG = {
+    # MongoDB Connection Settings
+    "host": "localhost",
+    "port": 27017,
+    "database": "medvision_ai",
+    
+    # MongoDB Atlas Cloud Connection (Optional - for production)
+    # Replace with your MongoDB Atlas connection string
+    "atlas_uri": os.getenv("MONGODB_ATLAS_URI", "mongodb://localhost:27017/"),
+    
+    # Use local or cloud
+    "use_atlas": False,  # Set to True to use MongoDB Atlas
+    
+    # Collections
+    "collections": {
+        "patients": "patients",
+        "analyses": "medical_analyses",
+        "images": "medical_images",
+        "reports": "medical_reports",
+        "users": "users",
+        "audit_logs": "audit_logs"
+    },
+    
+    # Connection Options
+    "connection_timeout": 5000,
+    "server_selection_timeout": 5000,
+    "max_pool_size": 50,
 }
 
 # ============================================================================

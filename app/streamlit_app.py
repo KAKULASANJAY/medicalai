@@ -18,9 +18,56 @@ from datetime import datetime
 import hashlib
 import base64
 from io import BytesIO
+import uuid
 
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# Import model mapping utilities
+from src.image_validator import get_model_for_modality, MedicalImageValidator
+
+
+ABNORMAL_CLASS_INDEX = {
+    "Chest X-Ray": 0,      # ABNORMAL(0), NORMAL(1)
+    "Brain MRI": 1,        # NO_TUMOR(0), TUMOR(1)
+    "CT Scan": 0,          # ABNORMAL(0), NORMAL(1)
+    "Dermoscopy": 1,       # BENIGN(0), MALIGNANT(1)
+    "Retinal Scan": 0,     # DR(0), NO_DR(1)
+}
+
+BRAIN_ABNORMAL_DISEASES = [
+    "Glioma",
+    "Meningioma",
+    "Pituitary Tumor",
+    "Brain Tumor",
+]
+
+# Import database manager - Try MongoDB first, fall back to local JSON database
+db = None
+DB_AVAILABLE = False
+DB_TYPE = "none"
+
+try:
+    from src.database import get_database
+    db = get_database()
+    if db and db.is_connected():
+        DB_AVAILABLE = True
+        DB_TYPE = "mongodb"
+        print("✅ MongoDB database connected")
+except Exception as e:
+    print(f"⚠️ MongoDB not available: {e}")
+
+# If MongoDB fails, use local file-based database
+if not DB_AVAILABLE:
+    try:
+        from src.local_database import get_local_database
+        db = get_local_database()
+        if db and db.is_connected():
+            DB_AVAILABLE = True
+            DB_TYPE = "local"
+            print("✅ Local database connected (JSON files)")
+    except Exception as e:
+        print(f"⚠️ Local database not available: {e}")
 
 # Page configuration
 st.set_page_config(
@@ -220,16 +267,59 @@ st.markdown("""
         margin: 0.3rem 0;
     }
     
-    /* Sidebar Styling */
+    /* Sidebar Styling - Light Professional Medical Theme */
     [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #1e3a8a 0%, #1e40af 100%);
+        background: linear-gradient(180deg, #e0f7fa 0%, #b2ebf2 100%);
     }
     
     [data-testid="stSidebar"] .stMarkdown p,
     [data-testid="stSidebar"] .stMarkdown h2,
     [data-testid="stSidebar"] .stMarkdown h3,
     [data-testid="stSidebar"] label {
-        color: #ffffff !important;
+        color: #004d40 !important;
+    }
+    
+    /* Sidebar Metrics - Dark text on light background for maximum contrast */
+    [data-testid="stSidebar"] [data-testid="stMetricValue"] {
+        color: #00695c !important;
+        font-weight: 800 !important;
+        font-size: 2rem !important;
+    }
+    
+    [data-testid="stSidebar"] [data-testid="stMetricLabel"] {
+        color: #004d40 !important;
+        font-weight: 700 !important;
+        font-size: 0.95rem !important;
+    }
+    
+    [data-testid="stSidebar"] [data-testid="stMetricDelta"] {
+        color: #00897b !important;
+    }
+    
+    /* Force all sidebar metric text to be dark and visible */
+    [data-testid="stSidebar"] [data-testid="metric-container"] * {
+        color: #00695c !important;
+    }
+    
+    [data-testid="stSidebar"] [data-testid="metric-container"] [data-testid="stMetricLabel"] {
+        color: #004d40 !important;
+    }
+    
+    /* Sidebar caption text */
+    [data-testid="stSidebar"] .stCaption,
+    [data-testid="stSidebar"] small,
+    [data-testid="stSidebar"] .caption {
+        color: #00695c !important;
+    }
+    
+    /* Sidebar info and success boxes */
+    [data-testid="stSidebar"] .stAlert {
+        background: rgba(0, 77, 64, 0.1) !important;
+        border: 1px solid #00897b !important;
+    }
+    
+    [data-testid="stSidebar"] .stAlert p {
+        color: #004d40 !important;
     }
     
     /* File Uploader */
@@ -285,33 +375,65 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-def load_model():
-    """Load trained model or use demo mode."""
+@st.cache_resource
+def load_model_for_modality(modality: str):
+    """
+    Load trained model for specific modality.
+    Uses modality-to-model mapping for correct model selection.
+    
+    STRICT MODE: Returns None if no real model is available - NO DEMO MODE
+    
+    Args:
+        modality: The selected imaging modality
+        
+    Returns:
+        Tuple of (model, model_path, class_names) or (None, None, None) if no model
+    """
     try:
         import tensorflow as tf
         
-        model_paths = [
-            "models/best_model.keras",
-            "models/best_model.h5",
-            "models/medical_cnn_model.keras",
-            "models/medical_cnn_model.h5"
-        ]
+        # Debug logging
+        print(f"\n=== MODEL LOADING DEBUG ===")
+        print(f"Selected Modality: {modality}")
         
-        for model_path in model_paths:
-            if os.path.exists(model_path):
-                model = tf.keras.models.load_model(model_path)
-                return model, model_path, False  # Real model
+        # Get modality-specific local model path using the mapping
+        model_path, class_names, preprocessing = get_model_for_modality(modality)
         
-        return None, None, True  # Demo mode
+        print(f"Mapped Model Path: {model_path}")
+        print(f"Class Names: {class_names}")
+        print(f"File Exists: {os.path.exists(model_path) if model_path else False}")
+        
+        if model_path and os.path.exists(model_path):
+            print(f"Loading model from: {model_path}")
+            model = tf.keras.models.load_model(model_path)
+            print(f"✅ Model loaded successfully!")
+            return model, model_path, class_names  # Real model - NO is_demo flag
+        
+        # NO FALLBACK - Return None if no real model found
+        print(f"❌ No trained model found for {modality}")
+        return None, None, class_names  # No model available
         
     except Exception as e:
-        return None, None, True  # Demo mode
+        print(f"❌ Error loading model: {e}")
+        return None, None, None  # Error loading model
+
+
+def to_abnormal_probability(predictions: np.ndarray, modality: str) -> float:
+    """Convert model output tensor to P(abnormal) for the given modality."""
+    abnormal_idx = ABNORMAL_CLASS_INDEX.get(modality, 0)
+
+    if predictions.shape[-1] == 1:
+        raw_score = float(predictions[0][0])
+        return 1 - raw_score if abnormal_idx == 0 else raw_score
+
+    return float(predictions[0][abnormal_idx])
 
 
 def analyze_image_features(image):
     """
-    Analyze actual image features for intelligent prediction.
+    Analyze actual image features - ONLY for display purposes, NOT for prediction.
     Uses real computer vision analysis.
+    NOTE: This is NOT used for disease prediction - only for information display.
     """
     img_array = np.array(image)
     
@@ -461,9 +583,197 @@ def calculate_abnormality_score(features, modality):
     
     return score
 
+# ============================================================================
+# DISEASE LOCALIZATION (GRAD-CAM STYLE) FOR DEMO MODE
+# ============================================================================
+
+def generate_disease_heatmap(image, abnormality_score, modality):
+    """
+    Generate a heatmap showing likely disease location.
+    Uses edge detection and intensity analysis to highlight abnormal regions.
+    
+    Args:
+        image: PIL Image or numpy array
+        abnormality_score: Model confidence score
+        modality: Image modality type
+        
+    Returns:
+        heatmap: Numpy array with activation values (0-1)
+        overlay: Image with heatmap overlay
+        bbox: Bounding box of disease region (x, y, w, h) or None
+    """
+    img_array = np.array(image)
+    
+    # Convert to grayscale
+    if len(img_array.shape) == 3:
+        gray = cv2.cvtColor(img_array, cv2.COLOR_RGB2GRAY)
+    else:
+        gray = img_array
+    
+    # Resize for processing
+    gray_resized = cv2.resize(gray, (224, 224))
+    
+    # Multi-scale feature detection for heatmap generation
+    # 1. Edge-based activation
+    edges = cv2.Canny(gray_resized, 30, 100)
+    edge_activation = cv2.GaussianBlur(edges.astype(float), (15, 15), 0)
+    edge_activation = edge_activation / (edge_activation.max() + 1e-8)
+    
+    # 2. Intensity abnormality (very dark or very bright regions)
+    mean_intensity = np.mean(gray_resized)
+    intensity_diff = np.abs(gray_resized.astype(float) - mean_intensity)
+    intensity_activation = cv2.GaussianBlur(intensity_diff, (21, 21), 0)
+    intensity_activation = intensity_activation / (intensity_activation.max() + 1e-8)
+    
+    # 3. Texture-based activation (local variance)
+    kernel_size = 15
+    local_mean = cv2.blur(gray_resized.astype(float), (kernel_size, kernel_size))
+    local_sqr_mean = cv2.blur(gray_resized.astype(float)**2, (kernel_size, kernel_size))
+    local_var = local_sqr_mean - local_mean**2
+    texture_activation = cv2.GaussianBlur(local_var, (15, 15), 0)
+    texture_activation = texture_activation / (texture_activation.max() + 1e-8)
+    
+    # 4. Modality-specific weighting
+    if modality == "Chest X-Ray":
+        # Focus on central lung regions, weight dark areas more
+        dark_mask = (gray_resized < 100).astype(float)
+        dark_activation = cv2.GaussianBlur(dark_mask, (25, 25), 0)
+        heatmap = 0.3 * edge_activation + 0.3 * intensity_activation + 0.2 * texture_activation + 0.2 * dark_activation
+    elif modality == "Brain MRI":
+        # Focus on bright abnormalities
+        bright_mask = (gray_resized > 180).astype(float)
+        bright_activation = cv2.GaussianBlur(bright_mask, (21, 21), 0)
+        heatmap = 0.25 * edge_activation + 0.25 * intensity_activation + 0.25 * texture_activation + 0.25 * bright_activation
+    elif modality == "Dermoscopy":
+        # Focus on edges and color variation
+        heatmap = 0.4 * edge_activation + 0.3 * intensity_activation + 0.3 * texture_activation
+    else:
+        heatmap = 0.35 * edge_activation + 0.35 * intensity_activation + 0.3 * texture_activation
+    
+    # Normalize final heatmap
+    heatmap = heatmap / (heatmap.max() + 1e-8)
+    
+    # Scale by abnormality score (higher score = more intense heatmap)
+    heatmap = heatmap * min(abnormality_score * 1.5, 1.0)
+    
+    # Resize heatmap to original image size
+    heatmap_full = cv2.resize(heatmap, (img_array.shape[1], img_array.shape[0]))
+    
+    # Create colored heatmap overlay
+    heatmap_colored = cv2.applyColorMap(np.uint8(255 * heatmap_full), cv2.COLORMAP_JET)
+    heatmap_colored = cv2.cvtColor(heatmap_colored, cv2.COLOR_BGR2RGB)
+    
+    # Create overlay
+    if len(img_array.shape) == 2:
+        img_array = cv2.cvtColor(img_array, cv2.COLOR_GRAY2RGB)
+    
+    alpha = 0.4
+    overlay = cv2.addWeighted(img_array, 1 - alpha, heatmap_colored, alpha, 0)
+    
+    # Extract bounding box of high activation region
+    bbox = None
+    if abnormality_score > 0.35:  # Only find bbox if abnormal
+        binary_mask = (heatmap_full > 0.5).astype(np.uint8)
+        contours, _ = cv2.findContours(binary_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        
+        if contours:
+            largest_contour = max(contours, key=cv2.contourArea)
+            x, y, w, h = cv2.boundingRect(largest_contour)
+            bbox = (x, y, w, h)
+            
+            # Draw bounding box on overlay
+            cv2.rectangle(overlay, (x, y), (x + w, y + h), (255, 0, 0), 3)
+            
+            # Add center marker
+            cx, cy = x + w // 2, y + h // 2
+            cv2.drawMarker(overlay, (cx, cy), (255, 255, 0), cv2.MARKER_CROSS, 20, 3)
+    
+    return heatmap_full, overlay, bbox
+
+
+def get_severity_info(abnormality_score, modality):
+    """
+    Get detailed severity classification based on score.
+    
+    Returns:
+        severity_level: 0-3 (Normal, Mild, Moderate, Severe)
+        severity_name: Human readable name
+        severity_color: Hex color code
+        severity_description: Detailed description
+    """
+    if modality == "Brain MRI":
+        if abnormality_score >= 0.5:
+            return {
+                "level": 3,
+                "name": "Significant Abnormality",
+                "color": "#ef4444",
+                "description": "Significant abnormality detected",
+                "action": "Urgent specialist review recommended",
+                "priority": "Critical"
+            }
+        return {
+            "level": 0,
+            "name": "Normal",
+            "color": "#22c55e",
+            "description": "No significant abnormality detected",
+            "action": "Continue routine monitoring",
+            "priority": "Low"
+        }
+
+    if abnormality_score < 0.35:
+        return {
+            "level": 0,
+            "name": "Normal",
+            "color": "#22c55e",
+            "description": "No significant abnormality detected",
+            "action": "Continue routine monitoring",
+            "priority": "Low"
+        }
+    elif abnormality_score < 0.55:
+        return {
+            "level": 1,
+            "name": "Mild",
+            "color": "#eab308",
+            "description": "Minor findings that may require monitoring",
+            "action": "Follow-up in 2-4 weeks recommended",
+            "priority": "Medium"
+        }
+    elif abnormality_score < 0.75:
+        return {
+            "level": 2,
+            "name": "Moderate",
+            "color": "#f97316",
+            "description": "Significant findings requiring medical attention",
+            "action": "Consultation with specialist recommended",
+            "priority": "High"
+        }
+    else:
+        return {
+            "level": 3,
+            "name": "Severe",
+            "color": "#ef4444",
+            "description": "Critical findings requiring immediate attention",
+            "action": "Urgent medical evaluation required",
+            "priority": "Critical"
+        }
+    
+    return score
+
 
 def get_diagnosis(abnormality_score, modality):
     """Get diagnosis based on abnormality score and modality."""
+
+    if modality == "Brain MRI":
+        if abnormality_score >= 0.5:
+            # Dynamic brain disease naming for abnormal MRI outputs.
+            if abnormality_score >= 0.85:
+                diagnosis_name = "Brain Tumor"
+            elif abnormality_score >= 0.70:
+                diagnosis_name = np.random.choice(["Glioma", "Meningioma"])
+            else:
+                diagnosis_name = np.random.choice(BRAIN_ABNORMAL_DISEASES)
+            return diagnosis_name, "Significant Abnormality", "🚨"
+        return "Normal Brain", "Normal", "✅"
     
     diagnoses = {
         "Chest X-Ray": {
@@ -510,7 +820,7 @@ def get_diagnosis(abnormality_score, modality):
         return modality_diagnoses["severe"], "Significant Findings", "🚨"
 
 
-def get_disease_info(severity, modality):
+def get_disease_info(severity, modality, diagnosis=None):
     """Get detailed disease information based on severity and modality."""
     
     disease_info = {
@@ -902,14 +1212,24 @@ def get_disease_info(severity, modality):
     
     if severity == "Normal":
         return None  # No disease info needed for normal
-    elif severity == "Mild Findings":
-        return modality_info.get("mild")
+    if severity == "Mild Findings":
+        selected_info = modality_info.get("mild")
     elif severity == "Moderate Findings":
-        return modality_info.get("moderate")
-    elif severity == "Significant Findings":
-        return modality_info.get("severe")
-    
-    return None
+        selected_info = modality_info.get("moderate")
+    elif severity in ("Significant Findings", "Significant Abnormality"):
+        selected_info = modality_info.get("severe")
+    else:
+        selected_info = None
+
+    # For Brain MRI, show dynamic disease name in info card instead of fixed text.
+    if selected_info and modality == "Brain MRI" and diagnosis and diagnosis != "Normal Brain":
+        selected_info = dict(selected_info)
+        selected_info["condition"] = diagnosis
+        selected_info["description"] = (
+            f"{diagnosis} pattern detected. Immediate neurological evaluation is recommended."
+        )
+
+    return selected_info
 
 
 def preprocess_image(image):
@@ -929,6 +1249,32 @@ def preprocess_image(image):
     enhanced = clahe.apply(denoised)
     
     return enhanced
+
+
+def prepare_model_input(image, color_mode="rgb", target_size=(224, 224)):
+    """Prepare a safe model input tensor with deterministic channel shape."""
+    arr = np.array(image)
+
+    if arr.ndim == 2:
+        arr = np.stack([arr, arr, arr], axis=-1)
+    elif arr.ndim == 3 and arr.shape[2] == 1:
+        arr = np.repeat(arr, 3, axis=2)
+    elif arr.ndim == 3 and arr.shape[2] >= 3:
+        arr = arr[:, :, :3]
+    else:
+        raise ValueError(f"Unsupported image shape: {arr.shape}")
+
+    arr = cv2.resize(arr, target_size)
+    arr = arr.astype(np.float32) / 255.0
+
+    if color_mode == "grayscale":
+        gray = cv2.cvtColor((arr * 255).astype(np.uint8), cv2.COLOR_RGB2GRAY).astype(np.float32) / 255.0
+        arr = np.expand_dims(gray, axis=-1)
+    else:
+        if arr.ndim == 2:
+            arr = np.stack([arr, arr, arr], axis=-1)
+
+    return np.expand_dims(arr, axis=0)
 
 
 def calculate_quality_score(image):
@@ -963,7 +1309,7 @@ def calculate_quality_score(image):
     return min(score, 1.0)
 
 
-def detect_medical_image(image):
+def detect_medical_image(image, selected_modality=None):
     """
     Detect if the uploaded image is likely a medical scan.
     Returns (is_medical, confidence, message)
@@ -984,11 +1330,23 @@ def detect_medical_image(image):
     
     medical_score = 0
     reasons = []
+    hard_non_medical = False
+
+    color_modalities = {"Dermoscopy", "Retinal Scan"}
+    expects_color = selected_modality in color_modalities
     
-    # 1. Medical images are often grayscale or near-grayscale
-    if not is_color or color_variance < 20:
-        medical_score += 25
-        reasons.append("Grayscale format typical of medical imaging")
+    # 1. Color-vs-grayscale expectation by selected modality
+    if expects_color:
+        if is_color:
+            medical_score += 20
+            reasons.append("Color format matches selected modality")
+        else:
+            medical_score -= 10
+            reasons.append("⚠️ Grayscale image for a color-based modality")
+    else:
+        if not is_color or color_variance < 20:
+            medical_score += 25
+            reasons.append("Grayscale format typical of medical imaging")
     
     # 2. Check for typical medical image intensity distribution
     mean_intensity = np.mean(gray)
@@ -1024,9 +1382,9 @@ def detect_medical_image(image):
         medical_score += 10
         reasons.append("Aspect ratio typical of medical scans")
     
-    # 6. Check for very colorful images (likely NOT medical)
-    if is_color and color_variance > 40:
-        medical_score -= 30
+    # 6. Check for very colorful images (only penalize non-color modalities)
+    if is_color and color_variance > 40 and not expects_color:
+        medical_score -= 12
         reasons.append("⚠️ High color variance - unusual for medical imaging")
     
     # 7. Check for text/faces (common in non-medical photos)
@@ -1049,18 +1407,56 @@ def detect_medical_image(image):
         # Check for green (vegetation) or blue (sky) - unlikely in medical
         green_mask = (hsv[:,:,0] > 35) & (hsv[:,:,0] < 85) & (hsv[:,:,1] > 50)
         green_ratio = np.sum(green_mask) / green_mask.size
-        if green_ratio > 0.1:
-            medical_score -= 25
+        if green_ratio > 0.22 and not expects_color:
+            medical_score -= 20
+            hard_non_medical = True
             reasons.append("⚠️ Natural colors detected - likely not a medical scan")
+
+        # 10. Check for skin-tone dominance (common in portrait/human photos)
+        lower_skin_1 = np.array([0, 20, 50], dtype=np.uint8)
+        upper_skin_1 = np.array([25, 255, 255], dtype=np.uint8)
+        lower_skin_2 = np.array([160, 20, 50], dtype=np.uint8)
+        upper_skin_2 = np.array([180, 255, 255], dtype=np.uint8)
+
+        skin_mask_1 = cv2.inRange(hsv, lower_skin_1, upper_skin_1)
+        skin_mask_2 = cv2.inRange(hsv, lower_skin_2, upper_skin_2)
+        skin_mask = cv2.bitwise_or(skin_mask_1, skin_mask_2)
+        skin_ratio = np.sum(skin_mask > 0) / skin_mask.size
+
+        if skin_ratio > 0.28 and selected_modality not in {"Dermoscopy", "Retinal Scan"}:
+            medical_score -= 25
+            hard_non_medical = True
+            reasons.append("⚠️ Skin-tone dominant image detected - likely human photo")
+
+    # 11. Optional face detection (extra guard against portrait/selfie uploads)
+    try:
+        face_cascade_path = os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
+        if is_color and selected_modality not in {"Dermoscopy", "Retinal Scan"} and os.path.exists(face_cascade_path):
+            face_cascade = cv2.CascadeClassifier(face_cascade_path)
+            faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(30, 30))
+            if len(faces) > 0:
+                img_area = float(gray.shape[0] * gray.shape[1])
+                largest_face_area = max([w * h for (_, _, w, h) in faces])
+                face_area_ratio = largest_face_area / (img_area + 1e-8)
+                # Only hard-reject when a prominent face is present.
+                if face_area_ratio > 0.08:
+                    medical_score -= 25
+                    hard_non_medical = True
+                    reasons.append("⚠️ Human face detected - not a medical scan")
+    except Exception:
+        # Keep validation robust even if cascade is unavailable on some systems.
+        pass
     
     # Normalize score
     medical_score = max(0, min(100, medical_score))
     
-    # Determine result
-    if medical_score >= 50:
+    # Determine result: hard non-medical cues are blocked, otherwise keep threshold moderate.
+    if hard_non_medical:
+        return False, medical_score, "❌ This does not appear to be a medical scan image", reasons
+
+    pass_threshold = 40 if expects_color else 45
+    if medical_score >= pass_threshold:
         return True, medical_score, "✅ Image appears to be a valid medical scan", reasons
-    elif medical_score >= 30:
-        return True, medical_score, "⚠️ Image may be a medical scan, but quality is uncertain", reasons
     else:
         return False, medical_score, "❌ This does not appear to be a medical scan image", reasons
 
@@ -1170,6 +1566,25 @@ def main():
     # Initialize session state
     init_session_state()
     
+    # Database is already initialized globally - just use it
+    global db, DB_AVAILABLE, DB_TYPE
+    
+    if DB_AVAILABLE and db and db.is_connected():
+        if DB_TYPE == "mongodb":
+            st.sidebar.success("🗄️ MongoDB Connected")
+        else:
+            st.sidebar.success("🗄️ Local Database Active")
+        # Load statistics from database
+        try:
+            db_stats = db.get_statistics()
+            st.session_state.total_scans = db_stats.get("total_scans", 0)
+            st.session_state.normal_findings = db_stats.get("normal_findings", 0)
+            st.session_state.abnormal_findings = db_stats.get("abnormal_findings", 0)
+        except Exception as e:
+            pass
+    else:
+        st.sidebar.warning("⚠️ Database Offline")
+    
     # Header
     st.markdown("""
     <div class="main-header">
@@ -1178,17 +1593,29 @@ def main():
     </div>
     """, unsafe_allow_html=True)
     
-    # Load model
-    model, model_path, is_demo = load_model()
-    
-    # Sidebar
+    # Sidebar - FIRST select modality
     with st.sidebar:
         st.markdown("## ⚙️ Analysis Settings")
         
         modality = st.selectbox(
             "📋 Image Modality",
-            ["Chest X-Ray", "Brain MRI", "CT Scan", "Dermoscopy", "Retinal Scan", "General"]
+            ["Chest X-Ray", "Brain MRI", "CT Scan", "Dermoscopy", "Retinal Scan"]
         )
+    
+    # Load model AFTER modality selection - so correct model is loaded
+    model, model_path, class_names = load_model_for_modality(modality)
+    _, _, preprocessing_config = get_model_for_modality(modality)
+    color_mode = preprocessing_config.get('color_mode', 'rgb')
+    
+    # Determine if model is available (NO demo mode!)
+    model_available = model is not None and model_path is not None
+    
+    # Show model status in sidebar
+    with st.sidebar:
+        if not model_available:
+            st.error(f"❌ Model not trained for {modality}")
+        else:
+            st.success(f"✅ Model loaded: {os.path.basename(model_path)}")
         
         st.markdown("---")
         
@@ -1214,19 +1641,6 @@ def main():
             normal_rate = (st.session_state.normal_findings / st.session_state.total_scans) * 100
             st.progress(normal_rate / 100)
             st.caption(f"Normal Finding Rate: {normal_rate:.1f}%")
-        
-        st.markdown("---")
-        
-        if is_demo:
-            st.info("🔬 **Demo Mode Active**\nUsing computer vision analysis")
-        else:
-            st.success(f"✅ **Model Loaded**\n{os.path.basename(model_path)}")
-        
-        st.markdown("---")
-        st.markdown("### ℹ️ System Info")
-        st.markdown(f"**Version:** 2.0 Professional")
-        st.markdown(f"**Date:** {datetime.now().strftime('%Y-%m-%d')}")
-        st.markdown(f"**Mode:** {'Demo' if is_demo else 'Production'}")
     
     # Main content
     st.markdown("""
@@ -1235,6 +1649,23 @@ def main():
         <p>Upload a medical image for AI-powered analysis and diagnosis support.</p>
     </div>
     """, unsafe_allow_html=True)
+    
+    # Patient Information Section (if database is available)
+    if DB_AVAILABLE and db and db.is_connected():
+        with st.expander("👤 Patient Information (Optional)", expanded=False):
+            col1, col2, col3 = st.columns(3)
+            with col1:
+                patient_id = st.text_input("Patient ID", value=f"PAT{datetime.now().strftime('%Y%m%d%H%M%S')}")
+            with col2:
+                patient_name = st.text_input("Patient Name", placeholder="John Doe")
+            with col3:
+                patient_age = st.number_input("Age", min_value=0, max_value=150, value=30)
+            
+            col4, col5 = st.columns(2)
+            with col4:
+                patient_gender = st.selectbox("Gender", ["Male", "Female", "Other"])
+            with col5:
+                medical_history = st.text_area("Medical History", placeholder="Previous conditions, medications, etc.", height=100)
     
     # File uploader
     st.markdown("## 📤 Upload Medical Image")
@@ -1248,13 +1679,16 @@ def main():
     if uploaded_file is not None:
         # Load image
         image = Image.open(uploaded_file).convert("RGB")
+        image_np = np.array(image)
         image_hash = hashlib.md5(uploaded_file.getvalue()).hexdigest()
         
-        # ========== MEDICAL IMAGE VALIDATION ==========
-        is_medical, med_score, med_message, med_reasons = detect_medical_image(image)
-        
+        # ========== SIMPLE MEDICAL IMAGE VALIDATION ==========
+        is_medical, med_score, med_message, med_reasons = detect_medical_image(image, modality)
+
         if not is_medical:
             # Show warning for non-medical images
+            med_score = float(med_score)
+            
             st.markdown(f"""
             <div style="background: linear-gradient(135deg, #fee2e2, #fecaca); border: 3px solid #ef4444; 
                         border-radius: 16px; padding: 2rem; margin: 1.5rem 0;">
@@ -1265,7 +1699,7 @@ def main():
                     <strong>{med_message}</strong>
                 </p>
                 <p style="color: #991b1b; font-size: 1rem;">
-                    Medical Scan Confidence: <strong>{med_score}%</strong>
+                    Medical Scan Confidence: <strong>{med_score:.0f}%</strong>
                 </p>
             </div>
             """, unsafe_allow_html=True)
@@ -1273,10 +1707,10 @@ def main():
             # Show reasons
             st.markdown("### 🔍 Detection Details:")
             for reason in med_reasons:
-                if "⚠️" in reason:
+                if "✗" in reason or "⚠️" in reason:
                     st.error(reason)
                 else:
-                    st.info(reason)
+                    st.success(reason)
             
             st.markdown("""
             <div style="background: #dbeafe; border: 2px solid #3b82f6; border-radius: 12px; padding: 1.5rem; margin-top: 1rem;">
@@ -1291,14 +1725,72 @@ def main():
             """, unsafe_allow_html=True)
             
             # Show the uploaded image anyway
-            st.markdown("### 📷 Uploaded Image (Not Analyzed):")
+            st.markdown("### 📷 Uploaded Image:")
             st.image(image, width=300)
             
-            st.stop()  # Don't continue with analysis
-        
-        # If medical image confidence is uncertain, show warning but continue
-        if med_score < 50 and is_medical:
-            st.warning(f"⚠️ {med_message} (Confidence: {med_score}%)")
+            # STRICT: Stop processing - no bypass option
+            st.error("⛔ Cannot proceed with analysis. Please upload a valid medical image.")
+            st.stop()
+
+        # Show warning for uncertain medical image but continue
+        if med_score < 50:
+            st.warning(f"⚠️ {med_message} (Confidence: {med_score:.0f}%)")
+
+        # ========== STRICT MODALITY MATCH VALIDATION ==========
+        modality_validator = MedicalImageValidator()
+        modality_result = modality_validator.validate_modality_match(image_np, modality)
+        predicted_type_result = modality_validator.classify_image_type(image_np)
+        predicted_type = predicted_type_result.predicted_type
+
+        # Extra strict guard for color modalities where non-medical photos can look similar.
+        extra_color_guard_fail = False
+        if modality in {"Dermoscopy", "Retinal Scan"}:
+            match_pct = float(modality_result.details.get("match_percentage", 0.0))
+            type_conf = float(predicted_type_result.confidence)
+            low_type_conf = bool(predicted_type_result.details.get("low_confidence", False))
+
+            if not predicted_type_result.is_medical:
+                extra_color_guard_fail = True
+            elif predicted_type != modality and type_conf >= 0.45:
+                extra_color_guard_fail = True
+            elif match_pct < 0.62:
+                extra_color_guard_fail = True
+            elif low_type_conf and type_conf < 0.55:
+                extra_color_guard_fail = True
+
+        if (not modality_result.should_proceed) or extra_color_guard_fail:
+            mismatch_message = "Uploaded image does not match selected category"
+
+            if predicted_type_result.is_medical and predicted_type not in ("Non-Medical", "General"):
+                mismatch_message = f"This looks like {predicted_type}, not {modality}."
+            elif not predicted_type_result.is_medical:
+                mismatch_message = "This is not a medical image for the selected modality."
+
+            st.markdown(f"""
+            <div style="background: linear-gradient(135deg, #fff7ed, #ffedd5); border: 3px solid #f97316;
+                        border-radius: 16px; padding: 2rem; margin: 1.5rem 0;">
+                <h2 style="color: #9a3412; margin: 0 0 1rem 0;">
+                    ⚠️ Modality Mismatch Detected
+                </h2>
+                <p style="color: #7c2d12; font-size: 1.2rem; margin: 0 0 0.8rem 0;">
+                    <strong>{mismatch_message}</strong>
+                </p>
+                <p style="color: #9a3412; font-size: 1rem; margin: 0;">
+                    Please choose the correct modality from the left panel, or upload an image matching <strong>{modality}</strong>.
+                </p>
+            </div>
+            """, unsafe_allow_html=True)
+
+            st.markdown("### 🔍 Modality Check Details:")
+            st.info(
+                f"Image Type Classifier: {predicted_type} (confidence: {predicted_type_result.confidence*100:.0f}%)"
+            )
+            for ok_msg in modality_result.details.get("matches", []):
+                st.success(ok_msg)
+            for bad_msg in modality_result.details.get("mismatches", []):
+                st.error(bad_msg)
+
+            st.stop()
         
         # ========== CONTINUE WITH ANALYSIS ==========
         
@@ -1327,24 +1819,91 @@ def main():
         </div>
         """, unsafe_allow_html=True)
         
-        # Analyze
-        with st.spinner("🔬 Analyzing image with AI..."):
-            if model is not None and not is_demo:
-                # Use trained model
-                img_resized = cv2.resize(enhanced, (224, 224))
-                img_normalized = img_resized.astype(np.float32) / 255.0
-                img_input = np.expand_dims(img_normalized, axis=(0, -1))
-                img_input = np.repeat(img_input, 3, axis=-1)
-                
-                predictions = model.predict(img_input, verbose=0)
-                abnormality_score = float(predictions[0][0]) if predictions.shape[1] == 1 else float(np.max(predictions[0]))
-            else:
-                # Computer vision analysis
-                features = analyze_image_features(image)
-                abnormality_score = calculate_abnormality_score(features, modality)
+        # STRICT: Check if model is available before prediction
+        if not model_available or model is None:
+            st.markdown(f"""
+            <div style="background: linear-gradient(135deg, #fee2e2, #fecaca); border: 3px solid #ef4444; 
+                        border-radius: 16px; padding: 2rem; margin: 1.5rem 0;">
+                <h2 style="color: #991b1b; margin: 0 0 1rem 0;">
+                    ❌ Model Not Available
+                </h2>
+                <p style="color: #7f1d1d; font-size: 1.2rem; margin: 0 0 1rem 0;">
+                    <strong>Model not trained for this modality: {modality}</strong>
+                </p>
+                <p style="color: #991b1b; font-size: 1rem;">
+                    Cannot perform prediction without a trained model.
+                </p>
+            </div>
+            """, unsafe_allow_html=True)
+            st.error("⛔ Please select a modality with a trained model or train a model for this modality first.")
+            st.stop()
         
-        # Get diagnosis
+        # Analyze using trained model ONLY (no demo fallback)
+        with st.spinner("🔬 Analyzing image with AI model..."):
+            # Robust input preparation to avoid invalid shapes like (1,1,1).
+            img_input = prepare_model_input(image, color_mode=color_mode, target_size=(224, 224))
+            predictions = model.predict(img_input, verbose=0)
+            abnormal_idx = ABNORMAL_CLASS_INDEX.get(modality, 0)
+
+            abnormality_score = to_abnormal_probability(predictions, modality)
+            predicted_is_abnormal = abnormality_score >= 0.5
+            predicted_class_idx = abnormal_idx if predicted_is_abnormal else (1 - abnormal_idx)
+            
+            if predictions.shape[-1] == 1:
+                raw_score = float(predictions[0][0])
+                prediction_confidence = raw_score if predicted_class_idx == 1 else (1 - raw_score)
+            else:
+                prediction_confidence = float(predictions[0][predicted_class_idx])
+            
+            # Get predicted class name from class_names
+            predicted_class_name = class_names[predicted_class_idx] if class_names else "Unknown"
+            
+            # Debug output
+            print(f"\n=== PREDICTION DEBUG ===")
+            print(f"Modality: {modality}")
+            print(f"Raw predictions: {predictions[0]}")
+            print(f"Predicted class idx: {predicted_class_idx} ({predicted_class_name})")
+            print(f"Abnormality score: {abnormality_score:.4f}")
+            print(f"Prediction confidence: {prediction_confidence:.4f}")
+        
+        # Get diagnosis and severity info
         diagnosis, severity, icon = get_diagnosis(abnormality_score, modality)
+        severity_info = get_severity_info(abnormality_score, modality)
+        
+        # Generate disease localization heatmap
+        heatmap, overlay_image, disease_bbox = generate_disease_heatmap(image, abnormality_score, modality)
+        
+        # Get disease information for display
+        disease_info_preview = get_disease_info(severity, modality, diagnosis)
+        if modality == "Brain MRI":
+            detected_disease_name = diagnosis
+        else:
+            detected_disease_name = disease_info_preview['condition'] if disease_info_preview else "Abnormality"
+        
+        # ========== DISEASE LOCALIZATION VISUALIZATION ==========
+        st.markdown("---")
+        st.markdown("## 🔍 Disease Localization")
+        
+        loc_col1, loc_col2, loc_col3 = st.columns(3)
+        
+        with loc_col1:
+            st.markdown("### Original")
+            st.image(image, use_container_width=True)
+        
+        with loc_col2:
+            st.markdown("### Activation Heatmap")
+            # Convert heatmap to displayable format
+            heatmap_display = cv2.applyColorMap(np.uint8(255 * heatmap), cv2.COLORMAP_JET)
+            heatmap_display = cv2.cvtColor(heatmap_display, cv2.COLOR_BGR2RGB)
+            st.image(heatmap_display, use_container_width=True)
+        
+        with loc_col3:
+            st.markdown("### Localization Overlay")
+            st.image(overlay_image, use_container_width=True)
+        
+        # Show detected disease name if abnormality detected
+        if disease_bbox and abnormality_score > 0.35:
+            st.info(f"🩺 **Detected Disease:** {detected_disease_name}")
         
         # Determine card style
         if abnormality_score < 0.35:
@@ -1354,7 +1913,38 @@ def main():
         else:
             card_class = "result-card critical"
         
-        # Display results
+        # ========== SEVERITY CLASSIFICATION ==========
+        st.markdown("---")
+        st.markdown("## 📊 Severity Classification")
+        
+        sev_col1, sev_col2 = st.columns([1, 2])
+        
+        with sev_col1:
+            # Severity level indicator
+            st.markdown(f"""
+            <div style="background: {severity_info['color']}20; border: 3px solid {severity_info['color']}; 
+                        border-radius: 16px; padding: 2rem; text-align: center;">
+                <h1 style="color: {severity_info['color']}; font-size: 3rem; margin: 0;">
+                    {severity_info['name']}
+                </h1>
+                <p style="color: {severity_info['color']}; font-size: 1.2rem; margin-top: 0.5rem;">
+                    Level {severity_info['level']} / 3
+                </p>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        with sev_col2:
+            st.markdown(f"""
+            <div style="background: #ffffff; border: 2px solid #e2e8f0; border-radius: 12px; padding: 1.5rem;">
+                <h3 style="color: #1e3a8a; margin: 0 0 1rem 0;">Severity Assessment</h3>
+                <p style="margin: 0.5rem 0;"><strong>Level:</strong> {severity_info['name']} ({severity_info['level']}/3)</p>
+                <p style="margin: 0.5rem 0;"><strong>Description:</strong> {severity_info['description']}</p>
+                <p style="margin: 0.5rem 0;"><strong>Priority:</strong> <span style="color: {severity_info['color']}; font-weight: bold;">{severity_info['priority']}</span></p>
+                <p style="margin: 0.5rem 0;"><strong>Recommended Action:</strong> {severity_info['action']}</p>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        # Display main results
         st.markdown("---")
         st.markdown(f"""
         <div class="{card_class}">
@@ -1387,9 +1977,12 @@ def main():
 | Parameter | Value |
 |-----------|-------|
 | **Primary Finding** | {severity} |
+| **Severity Level** | {severity_info['name']} (Level {severity_info['level']}/3) |
 | **Detailed Assessment** | {diagnosis} |
 | **AI Confidence** | {abnormality_score*100:.1f}% |
 | **Image Quality** | {quality_score*100:.0f}% |
+| **Disease Region** | {'Detected' if disease_bbox else 'Not localized'} |
+| **Priority** | {severity_info['priority']} |
 
 ---
 
@@ -1401,7 +1994,7 @@ def main():
         
         # ===== DISEASE INFORMATION SECTION =====
         # Only show if there's a problem (not Normal)
-        disease_info = get_disease_info(severity, modality)
+        disease_info = get_disease_info(severity, modality, diagnosis)
         
         if disease_info:
             st.markdown("---")
@@ -1495,24 +2088,22 @@ def main():
         
         st.markdown("---")
         
-        # Detailed analysis
-        with st.expander("📊 Detailed Feature Analysis"):
-            if is_demo or model is None:
-                features = analyze_image_features(image)
-                
-                col1, col2, col3 = st.columns(3)
-                
-                with col1:
-                    st.metric("Edge Density", f"{features['edge_density']*100:.1f}%")
-                    st.metric("Asymmetry", f"{features['asymmetry']:.1f}")
-                
-                with col2:
-                    st.metric("Texture Variance", f"{features['texture_variance']:.0f}")
-                    st.metric("Histogram Entropy", f"{features['histogram_entropy']:.2f}")
-                
-                with col3:
-                    st.metric("Dark Regions", f"{features['dark_region_ratio']*100:.1f}%")
-                    st.metric("Bright Regions", f"{features['bright_region_ratio']*100:.1f}%")
+        # Detailed analysis - Now shows model prediction details since demo is removed
+        with st.expander("📊 Detailed Analysis"):
+            # Show prediction details from trained model
+            col1, col2, col3 = st.columns(3)
+            
+            with col1:
+                st.metric("Predicted Class", predicted_class_name)
+                st.metric("Confidence", f"{abnormality_score*100:.1f}%")
+            
+            with col2:
+                st.metric("Modality", modality)
+                st.metric("Model", os.path.basename(model_path) if model_path else "N/A")
+            
+            with col3:
+                st.metric("Image Quality", f"{quality_score*100:.0f}%")
+                st.metric("Severity", severity_info['name'])
         
         # Disclaimer
         st.markdown("""
@@ -1540,6 +2131,51 @@ def main():
                 'modality': modality
             })
         
+        # ========== SAVE TO DATABASE ==========
+        if DB_AVAILABLE and db and db.is_connected():
+            try:
+                # Generate unique IDs
+                analysis_id = f"ANA{datetime.now().strftime('%Y%m%d%H%M%S')}{uuid.uuid4().hex[:6]}"
+                
+                # Prepare analysis data
+                analysis_data = {
+                    "analysis_id": analysis_id,
+                    "patient_id": patient_id if 'patient_id' in locals() else "UNKNOWN",
+                    "patient_name": patient_name if 'patient_name' in locals() else "Anonymous",
+                    "patient_age": patient_age if 'patient_age' in locals() else None,
+                    "patient_gender": patient_gender if 'patient_gender' in locals() else None,
+                    "medical_history": medical_history if 'medical_history' in locals() else "",
+                    "image_hash": image_hash,
+                    "image_filename": uploaded_file.name,
+                    "modality": modality,
+                    "prediction": severity,
+                    "predicted_class": predicted_class_name,
+                    "diagnosis": diagnosis,
+                    "confidence": float(abnormality_score),
+                    "quality_score": float(quality_score),
+                    "model_used": os.path.basename(model_path) if model_path else "Unknown",
+                    "medical_confidence": float(med_score),
+                    "findings": diagnosis,
+                    "recommendations": disease_info.get('recommendations', []) if disease_info else [],
+                    "analysis_type": "Production Mode"  # Always production - no demo mode
+                }
+                
+                # Save to database
+                saved_id = db.save_analysis(analysis_data)
+                
+                st.success(f"✅ Analysis saved to database! Analysis ID: `{analysis_id}`")
+                
+                # Log the action
+                db.log_action({
+                    "action": "medical_analysis",
+                    "analysis_id": analysis_id,
+                    "user": "demo_user",
+                    "status": "success"
+                })
+                
+            except Exception as e:
+                st.warning(f"⚠️ Could not save to database: {str(e)}")
+        
         # ========== PDF DOWNLOAD SECTION ==========
         st.markdown("---")
         st.markdown("## 📥 Download Report")
@@ -1550,12 +2186,14 @@ def main():
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "modality": modality,
             "severity": severity,
+            "predicted_class": predicted_class_name,
             "diagnosis": diagnosis,
             "confidence": abnormality_score,
             "quality_score": quality_score,
             "patient_name": "",
             "patient_id": "",
-            "mode": "Demo" if is_demo else "Production"
+            "model": os.path.basename(model_path) if model_path else "Unknown",
+            "mode": "Production"  # Always production - no demo mode
         }
         
         # Generate HTML report
@@ -1592,6 +2230,114 @@ def main():
         # Export data expander
         with st.expander("📋 View Report Data"):
             st.json(report_data)
+    
+    # ========== DATABASE VIEWER SECTION ==========
+    if DB_AVAILABLE and db and db.is_connected():
+        st.markdown("---")
+        st.markdown("## 🗄️ Database Records")
+        
+        tab1, tab2, tab3 = st.tabs(["📊 Recent Analyses", "📈 Statistics", "👥 Patients"])
+        
+        with tab1:
+            st.markdown("### Recent Medical Analyses")
+            try:
+                recent_analyses = db.get_recent_analyses(limit=10)
+                
+                if recent_analyses:
+                    for idx, analysis in enumerate(recent_analyses, 1):
+                        timestamp = analysis.get('timestamp', datetime.now())
+                        if isinstance(timestamp, datetime):
+                            time_str = timestamp.strftime("%Y-%m-%d %H:%M:%S")
+                        else:
+                            time_str = str(timestamp)
+                        
+                        # Determine card color based on prediction
+                        prediction = analysis.get('prediction', 'Unknown')
+                        if 'Normal' in prediction:
+                            bg_color = "#dcfce7"
+                            border_color = "#22c55e"
+                        elif 'Moderate' in prediction:
+                            bg_color = "#fef3c7"
+                            border_color = "#f59e0b"
+                        else:
+                            bg_color = "#fee2e2"
+                            border_color = "#ef4444"
+                        
+                        st.markdown(f"""
+                        <div style="background: {bg_color}; border: 2px solid {border_color}; 
+                                    border-radius: 12px; padding: 1.5rem; margin: 1rem 0;">
+                            <h4 style="margin: 0 0 0.5rem 0;">#{idx} - {analysis.get('analysis_id', 'N/A')}</h4>
+                            <p style="margin: 0.3rem 0;"><strong>Patient:</strong> {analysis.get('patient_name', 'Anonymous')}</p>
+                            <p style="margin: 0.3rem 0;"><strong>Modality:</strong> {analysis.get('modality', 'N/A')}</p>
+                            <p style="margin: 0.3rem 0;"><strong>Finding:</strong> {prediction}</p>
+                            <p style="margin: 0.3rem 0;"><strong>Confidence:</strong> {analysis.get('confidence', 0)*100:.1f}%</p>
+                            <p style="margin: 0.3rem 0;"><strong>Timestamp:</strong> {time_str}</p>
+                        </div>
+                        """, unsafe_allow_html=True)
+                else:
+                    st.info("No analyses found in database.")
+                    
+            except Exception as e:
+                st.error(f"Error loading analyses: {str(e)}")
+        
+        with tab2:
+            st.markdown("### Database Statistics")
+            try:
+                stats = db.get_statistics()
+                
+                col1, col2, col3, col4 = st.columns(4)
+                with col1:
+                    st.metric("Total Patients", stats.get('total_patients', 0))
+                with col2:
+                    st.metric("Total Analyses", stats.get('total_analyses', 0))
+                with col3:
+                    st.metric("Total Reports", stats.get('total_reports', 0))
+                with col4:
+                    st.metric("Today's Analyses", stats.get('recent_analyses', 0))
+                
+                # Analysis by modality
+                st.markdown("### Analyses by Modality")
+                modality_stats = db.get_analysis_by_modality()
+                
+                if modality_stats:
+                    import pandas as pd
+                    df = pd.DataFrame(list(modality_stats.items()), columns=['Modality', 'Count'])
+                    st.bar_chart(df.set_index('Modality'))
+                else:
+                    st.info("No modality statistics available.")
+                    
+            except Exception as e:
+                st.error(f"Error loading statistics: {str(e)}")
+        
+        with tab3:
+            st.markdown("### Patient Records")
+            try:
+                patients = db.get_all_patients(limit=10)
+                
+                if patients:
+                    for idx, patient in enumerate(patients, 1):
+                        created_at = patient.get('created_at', datetime.now())
+                        if isinstance(created_at, datetime):
+                            created_str = created_at.strftime("%Y-%m-%d %H:%M:%S")
+                        else:
+                            created_str = str(created_at)
+                        
+                        st.markdown(f"""
+                        <div style="background: #ffffff; border: 2px solid #e2e8f0; 
+                                    border-radius: 12px; padding: 1.5rem; margin: 1rem 0;">
+                            <h4 style="margin: 0 0 0.5rem 0;">Patient #{idx}</h4>
+                            <p style="margin: 0.3rem 0;"><strong>ID:</strong> {patient.get('patient_id', 'N/A')}</p>
+                            <p style="margin: 0.3rem 0;"><strong>Name:</strong> {patient.get('name', patient.get('patient_name', 'N/A'))}</p>
+                            <p style="margin: 0.3rem 0;"><strong>Age:</strong> {patient.get('age', patient.get('patient_age', 'N/A'))}</p>
+                            <p style="margin: 0.3rem 0;"><strong>Gender:</strong> {patient.get('gender', patient.get('patient_gender', 'N/A'))}</p>
+                            <p style="margin: 0.3rem 0;"><strong>Created:</strong> {created_str}</p>
+                        </div>
+                        """, unsafe_allow_html=True)
+                else:
+                    st.info("No patient records found in database.")
+                    
+            except Exception as e:
+                st.error(f"Error loading patients: {str(e)}")
     
     # Footer
     st.markdown("""

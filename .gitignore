@@ -128,3 +128,14 @@ temp_uploads/
 # Temporary files
 *.tmp
 *.temp
+
+# Deployment overrides (required runtime files)
+!models/
+!models/*.keras
+!models/*.h5
+!models/*.pt
+!models/*.pkl
+!sample_images/
+!sample_images/**
+!data/local_db/
+!data/local_db/*.json

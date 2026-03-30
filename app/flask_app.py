@@ -109,11 +109,8 @@ def predict_single(image_array):
             probabilities = predictions[0].tolist()
             predicted_idx = int(np.argmax(predictions[0]))
     else:
-        # Demo mode
-        probabilities = [np.random.random() for _ in class_names]
-        total = sum(probabilities)
-        probabilities = [p/total for p in probabilities]
-        predicted_idx = np.argmax(probabilities)
+        # STRICT: No demo mode - raise error if model not loaded
+        raise ValueError("Model not loaded. Cannot perform prediction without trained model.")
     
     return {
         "predicted_class": class_names[predicted_idx],

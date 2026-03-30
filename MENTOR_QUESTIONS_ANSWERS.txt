@@ -1,0 +1,966 @@
+================================================================================
+ANSWERS TO MENTOR QUESTIONS - MEDVISION AI PROJECT
+================================================================================
+
+Date: February 4, 2026
+Project: MedVision AI - Medical Image Analysis System
+
+
+================================================================================
+QUESTION 1: TYPES OF DATASETS WITH LINKS AND HOW THEY ARE CONNECTED
+================================================================================
+
+DATASET TYPES USED IN THIS PROJECT
+-----------------------------------
+
+Our project supports multiple medical imaging datasets. Here are the main types:
+
+1. CHEST X-RAY DATASET (Pneumonia Detection)
+   -------------------------------------------
+   Source: Kaggle Chest X-Ray Images (Pneumonia)
+   Link: https://www.kaggle.com/datasets/paultimothymooney/chest-xray-pneumonia
+   
+   Structure:
+   - Classes: NORMAL, PNEUMONIA (Bacterial, Viral)
+   - Total Images: ~5,856 images
+   - Training: 5,216 images
+   - Validation: 16 images
+   - Test: 624 images
+   - Image Type: Grayscale X-Ray
+   
+   Connection in Code:
+   - Located in: data/chest_xray/
+   - Loaded via: src/data_loader.py
+   - Preprocessing: src/preprocessing.py (grayscale mode)
+
+
+2. COVID-19 CHEST X-RAY DATASET
+   -----------------------------
+   Source: COVID-19 Radiography Database
+   Link: https://www.kaggle.com/datasets/tawsifurrahman/covid19-radiography-database
+   
+   Structure:
+   - Classes: COVID-19, Normal, Viral Pneumonia, Lung Opacity
+   - Total Images: ~21,000+ images
+   - Image Type: Grayscale X-Ray
+   
+   Connection in Code:
+   - Located in: data/covid_xray/
+   - Model: Uses same architecture as chest X-ray
+   - Config: config.py (MODALITIES['xray'])
+
+
+3. BRAIN MRI DATASET (Brain Tumor Detection)
+   ------------------------------------------
+   Source: Brain Tumor MRI Dataset
+   Link: https://www.kaggle.com/datasets/masoudnickparvar/brain-tumor-mri-dataset
+   
+   Structure:
+   - Classes: Glioma, Meningioma, Pituitary, No Tumor
+   - Total Images: ~7,000+ images
+   - Image Type: Grayscale MRI
+   
+   Connection in Code:
+   - Located in: data/brain_mri/
+   - Config: config.py (MODALITIES['mri'])
+   - Special preprocessing for MRI in preprocessing.py
+
+
+4. DIABETIC RETINOPATHY DATASET
+   -----------------------------
+   Source: APTOS 2019 Blindness Detection / Kaggle
+   Link: https://www.kaggle.com/c/aptos2019-blindness-detection
+   
+   Structure:
+   - Classes: 0 (No DR), 1 (Mild), 2 (Moderate), 3 (Severe), 4 (Proliferative DR)
+   - Total Images: ~3,662 images
+   - Image Type: RGB Color Fundus Images
+   
+   Connection in Code:
+   - Located in: data/retinal_fundus/
+   - Config: config.py (MODALITIES['retinal_fundus'])
+   - Preprocessing: RGB mode in preprocessing.py
+
+
+5. SKIN LESION DATASET (HAM10000)
+   -------------------------------
+   Source: HAM10000 Skin Lesion Dataset
+   Link: https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000
+   
+   Structure:
+   - Classes: 7 types of skin lesions (melanoma, nevus, etc.)
+   - Total Images: 10,015 images
+   - Image Type: RGB Dermoscopy Images
+   
+   Connection in Code:
+   - Located in: data/skin_lesion/
+   - Config: config.py (MODALITIES['dermoscopy'])
+   - Preprocessing: RGB mode with color enhancement
+
+
+6. TUBERCULOSIS X-RAY DATASET
+   ----------------------------
+   Source: TB Chest X-ray Database
+   Link: https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset
+   
+   Structure:
+   - Classes: Normal, Tuberculosis
+   - Total Images: ~4,200 images
+   - Image Type: Grayscale X-Ray
+   
+   Connection in Code:
+   - Located in: data/tb_xray/
+   - Uses same pipeline as chest X-ray
+
+
+HOW DATASETS ARE CONNECTED IN THE PROJECT
+-----------------------------------------
+
+The datasets are connected through a unified pipeline:
+
+1. Configuration Layer (config.py)
+   --------------------------------
+   File: config.py
+   Lines 23-50
+   
+   MODALITIES = {
+       "xray": {...},
+       "ct_scan": {...},
+       "mri": {...},
+       "retinal_fundus": {...},
+       "dermoscopy": {...}
+   }
+   
+   Each dataset type is defined with its properties:
+   - Name and description
+   - Color mode (grayscale/rgb)
+   - Clinical applications
+   - Preprocessing requirements
+
+
+2. Data Loader (src/data_loader.py)
+   ---------------------------------
+   File: src/data_loader.py
+   Class: MedicalDataLoader
+   
+   Features:
+   - Universal loader for all dataset types
+   - Supports directory structure (train/class1, train/class2)
+   - Automatic class detection
+   - Data augmentation
+   - Train/validation split
+   
+   Code:
+   loader = MedicalDataLoader(
+       data_dir="data/chest_xray",  # Can be any dataset
+       target_size=(224, 224),
+       batch_size=32
+   )
+
+
+3. Preprocessing Pipeline (src/preprocessing.py)
+   ----------------------------------------------
+   File: src/preprocessing.py
+   Class: MedicalImagePreprocessor
+   
+   Unified preprocessing for all datasets:
+   - Gaussian filtering (noise reduction)
+   - Histogram equalization (contrast enhancement)
+   - CLAHE (adaptive contrast)
+   - Normalization (pixel values to [0,1])
+   - Resizing to standard size (224x224)
+   
+   Adapts automatically based on:
+   - Color mode (grayscale vs RGB)
+   - Image modality
+   - Clinical requirements
+
+
+4. Model Architecture (src/model.py)
+   ----------------------------------
+   Same CNN architecture works for all datasets:
+   - Input layer accepts both grayscale and RGB
+   - Transfer learning models (ResNet50, EfficientNet)
+   - Only output layer changes (number of classes)
+   
+   Example:
+   model = build_model(
+       architecture="resnet50",
+       num_classes=2,  # Changes per dataset
+       input_shape=(224, 224, 3)
+   )
+
+
+================================================================================
+QUESTION 2: MERGED DATASET LOCATION AND CODE EXPLANATION
+================================================================================
+
+DATASET MERGING STRATEGY
+-------------------------
+
+Answer: The datasets are NOT physically merged into a single dataset file. 
+Instead, we use a MODULAR APPROACH where:
+
+1. Each dataset remains in its own directory
+2. The same preprocessing and training pipeline processes all datasets
+3. Models can be trained on individual datasets or combined dynamically
+
+
+WHERE DATASETS ARE LOCATED
+---------------------------
+
+Physical Location:
+data/
+├── chest_xray/          # Pneumonia dataset
+│   ├── train/
+│   │   ├── NORMAL/
+│   │   └── PNEUMONIA/
+│   └── test/
+├── brain_mri/           # Brain tumor dataset
+│   ├── train/
+│   │   ├── glioma/
+│   │   ├── meningioma/
+│   │   ├── pituitary/
+│   │   └── notumor/
+│   └── test/
+├── covid_xray/          # COVID-19 dataset
+├── retinal_fundus/      # Diabetic retinopathy
+└── skin_lesion/         # Skin cancer
+
+
+HOW TO MERGE DATASETS (IF NEEDED)
+----------------------------------
+
+If you want to create a combined dataset, use this code:
+
+File: src/data_loader.py
+Method: merge_datasets()
+
+CODE EXAMPLE TO MERGE DATASETS:
+
+```python
+import os
+import shutil
+from pathlib import Path
+
+def merge_datasets(dataset_paths, output_dir):
+    """
+    Merge multiple datasets into a single directory.
+    
+    Args:
+        dataset_paths: List of dataset directories
+        output_dir: Output directory for merged dataset
+        
+    Example:
+        merge_datasets(
+            ['data/chest_xray', 'data/covid_xray'],
+            'data/merged_xray'
+        )
+    """
+    os.makedirs(output_dir, exist_ok=True)
+    
+    for dataset_path in dataset_paths:
+        # Copy all images preserving class structure
+        for split in ['train', 'test', 'val']:
+            split_path = os.path.join(dataset_path, split)
+            if os.path.exists(split_path):
+                # Copy to merged directory
+                dest_path = os.path.join(output_dir, split)
+                shutil.copytree(split_path, dest_path, dirs_exist_ok=True)
+    
+    print(f"Datasets merged into: {output_dir}")
+```
+
+DYNAMIC DATASET COMBINATION
+----------------------------
+
+The system can work with multiple datasets dynamically through:
+
+File: main.py
+Lines 150-200
+
+```python
+def train_on_combined_datasets(dataset_list, num_classes):
+    """
+    Train a single model on multiple datasets.
+    
+    Args:
+        dataset_list: List of dataset directories
+        num_classes: Total number of classes across all datasets
+    """
+    all_train_images = []
+    all_train_labels = []
+    
+    # Load from each dataset
+    for dataset_path in dataset_list:
+        loader = MedicalDataLoader(data_dir=dataset_path)
+        train_gen, val_gen = loader.create_generators()
+        
+        # Collect images and labels
+        all_train_images.extend(train_gen.filepaths)
+        all_train_labels.extend(train_gen.labels)
+    
+    # Train on combined data
+    model = build_model(num_classes=num_classes)
+    model.fit(all_train_images, all_train_labels)
+    
+    return model
+```
+
+HOW TO FIND DATASET HANDLING IN CODE
+-------------------------------------
+
+Key Files and Lines:
+
+1. config.py (Lines 23-90)
+   - Dataset configurations
+   - Modality definitions
+   - Data paths
+
+2. src/data_loader.py (Lines 1-482)
+   - MedicalDataLoader class
+   - create_generators() method (Line 170)
+   - Data augmentation (Line 75)
+
+3. src/preprocessing.py (Lines 1-519)
+   - MedicalImagePreprocessor class
+   - preprocess() method (Line 120)
+   - Batch processing (Line 250)
+
+4. main.py (Lines 100-150)
+   - Training pipeline
+   - Dataset loading
+   - Model training
+
+
+COMMAND TO TRAIN ON SPECIFIC DATASET
+-------------------------------------
+
+```bash
+# Train on chest X-ray dataset
+python main.py --data_dir data/chest_xray --num_classes 2
+
+# Train on brain MRI dataset
+python main.py --data_dir data/brain_mri --num_classes 4
+
+# Train on any custom dataset
+python main.py --data_dir data/your_dataset --num_classes N
+```
+
+
+================================================================================
+QUESTION 3: BRAIN IMAGE ANALYSIS - DATASET SPECIFICITY
+================================================================================
+
+ANSWER: When you give a BRAIN IMAGE for analysis, here's what happens:
+
+SCENARIO 1: TRAINED BRAIN-SPECIFIC MODEL
+-----------------------------------------
+
+If you have trained a model specifically on brain MRI dataset:
+
+✓ Only the BRAIN MRI model will work properly
+✓ Other datasets (chest X-ray, etc.) will NOT work correctly
+✓ The model has learned brain-specific features
+
+Why?
+- The model was trained on brain MRI patterns
+- Learned features: brain anatomy, tumor shapes, MRI characteristics
+- Output classes: Glioma, Meningioma, Pituitary, No Tumor
+
+Code Location: src/enhanced_predictor.py
+Lines 80-120
+
+```python
+def predict_image(self, image_path, modality="mri"):
+    """
+    Predict from image.
+    
+    Args:
+        image_path: Path to image
+        modality: Type of medical image (mri, xray, ct_scan, etc.)
+    """
+    # Load appropriate model for modality
+    if modality == "mri":
+        model_path = "models/brain_mri_model.h5"
+    elif modality == "xray":
+        model_path = "models/chest_xray_model.h5"
+    
+    model = load_model(model_path)
+    
+    # Preprocess according to modality
+    preprocessor = MedicalImagePreprocessor(
+        color_mode="grayscale" if modality in ["mri", "xray"] else "rgb"
+    )
+    
+    image = preprocessor.preprocess(image_path)
+    prediction = model.predict(image)
+    
+    return prediction
+```
+
+
+SCENARIO 2: USING WRONG MODEL
+------------------------------
+
+If you give a brain image to a chest X-ray model:
+
+✗ The prediction will be INCORRECT
+✗ Model expects chest X-ray patterns
+✗ Will try to classify brain as "Normal" or "Pneumonia"
+✗ Results will be meaningless
+
+Example of what happens:
+- Brain MRI → Chest X-ray model → "Pneumonia detected" (WRONG!)
+- Why? Model learned lung patterns, not brain patterns
+
+
+SCENARIO 3: MULTI-MODAL MODEL (ADVANCED)
+-----------------------------------------
+
+If you train a SINGLE model on MULTIPLE modalities:
+
+Approach 1: Combined Classes
+- Train one model on all images
+- Classes: Normal_Xray, Pneumonia, Glioma, Meningioma, etc.
+- Model learns to distinguish all conditions
+- Will work on any image type
+
+Approach 2: Modality Detection + Routing
+- First detect image type (brain vs chest vs retinal)
+- Route to appropriate specialized model
+- More accurate than single model
+
+Code for Multi-Modal Detection:
+
+File: src/validators.py (can be created)
+
+```python
+def detect_modality(image_path):
+    """
+    Automatically detect medical image modality.
+    
+    Returns: "xray", "mri", "ct_scan", "retinal", etc.
+    """
+    image = cv2.imread(image_path)
+    
+    # Feature-based detection
+    if is_brain_image(image):
+        return "mri"
+    elif is_chest_image(image):
+        return "xray"
+    elif is_retinal_image(image):
+        return "retinal_fundus"
+    
+    return "unknown"
+
+def route_to_model(image_path, modality):
+    """
+    Route image to appropriate model.
+    """
+    if modality == "mri":
+        return predict_brain(image_path)
+    elif modality == "xray":
+        return predict_chest(image_path)
+    elif modality == "retinal_fundus":
+        return predict_retinal(image_path)
+```
+
+
+CURRENT IMPLEMENTATION IN PROJECT
+----------------------------------
+
+File: app/streamlit_app.py
+Lines 850-950
+
+The Streamlit app handles this with MODALITY SELECTION:
+
+```python
+# User selects image type
+modality = st.selectbox(
+    "Select Image Type",
+    ["X-Ray", "CT Scan", "MRI", "Retinal Fundus", "Dermoscopy"]
+)
+
+# System uses appropriate preprocessing
+if modality == "MRI":
+    # Use brain-specific preprocessing
+    preprocessor = MedicalImagePreprocessor(
+        color_mode="grayscale",
+        apply_clahe=True
+    )
+    # Route to brain model
+    model_path = "models/brain_mri_model.h5"
+elif modality == "X-Ray":
+    # Use chest X-ray preprocessing
+    preprocessor = MedicalImagePreprocessor(
+        color_mode="grayscale"
+    )
+    model_path = "models/chest_xray_model.h5"
+```
+
+SUMMARY
+-------
+
+✓ If trained on brain dataset → Only brain images work properly
+✓ Each modality needs its own model OR modality detection
+✓ Current system: User selects modality manually
+✓ Advanced system: Auto-detect modality and route to correct model
+
+
+================================================================================
+QUESTION 4: SHOWING MODEL ACCURACY IN GOOGLE COLAB FOR MENTOR
+================================================================================
+
+COMPLETE STEP-BY-STEP GUIDE TO DEMONSTRATE ACCURACY
+----------------------------------------------------
+
+OPTION 1: GOOGLE COLAB DEMONSTRATION (RECOMMENDED)
+---------------------------------------------------
+
+Create a Google Colab notebook to show live training and accuracy:
+
+
+STEP 1: CREATE COLAB NOTEBOOK
+------------------------------
+
+Go to: https://colab.research.google.com/
+Create New Notebook
+Name it: "MedVision_AI_Model_Accuracy_Demo.ipynb"
+
+
+STEP 2: COLAB CODE TO SHOW ACCURACY
+------------------------------------
+
+Cell 1: Setup and Installation
+```python
+# Install required packages
+!pip install tensorflow opencv-python scikit-learn matplotlib seaborn
+
+# Mount Google Drive (if dataset is there)
+from google.colab import drive
+drive.mount('/content/drive')
+
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.metrics import classification_report, confusion_matrix
+import tensorflow as tf
+from tensorflow import keras
+
+print("TensorFlow version:", tf.__version__)
+print("GPU Available:", tf.config.list_physical_devices('GPU'))
+```
+
+Cell 2: Upload Dataset (Small Sample)
+```python
+# Option A: Upload from local
+from google.colab import files
+uploaded = files.upload()  # Upload zip file
+
+!unzip -q chest_xray_sample.zip
+
+# Option B: Download from Kaggle
+!pip install kaggle
+!mkdir -p ~/.kaggle
+!cp kaggle.json ~/.kaggle/
+!chmod 600 ~/.kaggle/kaggle.json
+
+# Download dataset
+!kaggle datasets download -d paultimothymooney/chest-xray-pneumonia
+!unzip -q chest-xray-pneumonia.zip
+```
+
+Cell 3: Load and Prepare Data
+```python
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+
+# Data directory
+train_dir = 'chest_xray/train'
+test_dir = 'chest_xray/test'
+
+# Create data generators
+train_datagen = ImageDataGenerator(
+    rescale=1./255,
+    rotation_range=15,
+    width_shift_range=0.1,
+    height_shift_range=0.1,
+    horizontal_flip=True,
+    validation_split=0.2
+)
+
+test_datagen = ImageDataGenerator(rescale=1./255)
+
+# Load data
+train_generator = train_datagen.flow_from_directory(
+    train_dir,
+    target_size=(224, 224),
+    batch_size=32,
+    class_mode='categorical',
+    subset='training'
+)
+
+val_generator = train_datagen.flow_from_directory(
+    train_dir,
+    target_size=(224, 224),
+    batch_size=32,
+    class_mode='categorical',
+    subset='validation'
+)
+
+test_generator = test_datagen.flow_from_directory(
+    test_dir,
+    target_size=(224, 224),
+    batch_size=32,
+    class_mode='categorical',
+    shuffle=False
+)
+
+print(f"Training samples: {train_generator.samples}")
+print(f"Validation samples: {val_generator.samples}")
+print(f"Test samples: {test_generator.samples}")
+print(f"Classes: {train_generator.class_indices}")
+```
+
+Cell 4: Build Model
+```python
+from tensorflow.keras.applications import ResNet50
+from tensorflow.keras.layers import Dense, GlobalAveragePooling2D, Dropout
+from tensorflow.keras.models import Model
+
+def build_model(num_classes=2):
+    # Load pre-trained ResNet50
+    base_model = ResNet50(
+        weights='imagenet',
+        include_top=False,
+        input_shape=(224, 224, 3)
+    )
+    
+    # Freeze base model
+    base_model.trainable = False
+    
+    # Add custom layers
+    x = base_model.output
+    x = GlobalAveragePooling2D()(x)
+    x = Dense(256, activation='relu')(x)
+    x = Dropout(0.5)(x)
+    x = Dense(128, activation='relu')(x)
+    x = Dropout(0.3)(x)
+    output = Dense(num_classes, activation='softmax')(x)
+    
+    model = Model(inputs=base_model.input, outputs=output)
+    
+    return model
+
+# Create model
+model = build_model(num_classes=2)
+
+# Compile model
+model.compile(
+    optimizer=keras.optimizers.Adam(learning_rate=0.0001),
+    loss='categorical_crossentropy',
+    metrics=['accuracy', 
+             keras.metrics.Precision(),
+             keras.metrics.Recall(),
+             keras.metrics.AUC()]
+)
+
+model.summary()
+```
+
+Cell 5: Train Model (LIVE DEMONSTRATION)
+```python
+from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
+
+# Callbacks
+callbacks = [
+    EarlyStopping(
+        monitor='val_loss',
+        patience=5,
+        restore_best_weights=True,
+        verbose=1
+    ),
+    ReduceLROnPlateau(
+        monitor='val_loss',
+        factor=0.5,
+        patience=3,
+        verbose=1
+    )
+]
+
+# Train model (LIVE - Mentor can see progress)
+print("🚀 Starting Training...")
+print("=" * 50)
+
+history = model.fit(
+    train_generator,
+    validation_data=val_generator,
+    epochs=20,  # Can adjust for time
+    callbacks=callbacks,
+    verbose=1  # Shows progress bar
+)
+
+print("=" * 50)
+print("✅ Training Complete!")
+```
+
+Cell 6: SHOW ACCURACY METRICS
+```python
+# Get final metrics
+train_acc = history.history['accuracy'][-1]
+val_acc = history.history['val_accuracy'][-1]
+train_loss = history.history['loss'][-1]
+val_loss = history.history['val_loss'][-1]
+
+print("\n" + "=" * 60)
+print("📊 FINAL TRAINING METRICS")
+print("=" * 60)
+print(f"Training Accuracy:   {train_acc*100:.2f}%")
+print(f"Validation Accuracy: {val_acc*100:.2f}%")
+print(f"Training Loss:       {train_loss:.4f}")
+print(f"Validation Loss:     {val_loss:.4f}")
+print("=" * 60)
+```
+
+Cell 7: EVALUATE ON TEST SET
+```python
+print("\n🧪 Evaluating on Test Set...")
+print("=" * 60)
+
+# Evaluate
+test_results = model.evaluate(test_generator, verbose=1)
+
+print("\n" + "=" * 60)
+print("📊 TEST SET RESULTS")
+print("=" * 60)
+print(f"Test Loss:      {test_results[0]:.4f}")
+print(f"Test Accuracy:  {test_results[1]*100:.2f}%")
+print(f"Test Precision: {test_results[2]*100:.2f}%")
+print(f"Test Recall:    {test_results[3]*100:.2f}%")
+print(f"Test AUC:       {test_results[4]:.4f}")
+print("=" * 60)
+```
+
+Cell 8: PLOT TRAINING HISTORY
+```python
+import matplotlib.pyplot as plt
+
+fig, axes = plt.subplots(1, 2, figsize=(15, 5))
+
+# Plot accuracy
+axes[0].plot(history.history['accuracy'], label='Training Accuracy', linewidth=2)
+axes[0].plot(history.history['val_accuracy'], label='Validation Accuracy', linewidth=2)
+axes[0].set_title('Model Accuracy Over Epochs', fontsize=14, fontweight='bold')
+axes[0].set_xlabel('Epoch', fontsize=12)
+axes[0].set_ylabel('Accuracy', fontsize=12)
+axes[0].legend(fontsize=11)
+axes[0].grid(True, alpha=0.3)
+
+# Plot loss
+axes[1].plot(history.history['loss'], label='Training Loss', linewidth=2)
+axes[1].plot(history.history['val_loss'], label='Validation Loss', linewidth=2)
+axes[1].set_title('Model Loss Over Epochs', fontsize=14, fontweight='bold')
+axes[1].set_xlabel('Epoch', fontsize=12)
+axes[1].set_ylabel('Loss', fontsize=12)
+axes[1].legend(fontsize=11)
+axes[1].grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+print("✅ Training curves plotted!")
+```
+
+Cell 9: CONFUSION MATRIX
+```python
+from sklearn.metrics import confusion_matrix, classification_report
+import seaborn as sns
+
+# Get predictions
+print("Making predictions on test set...")
+y_pred = model.predict(test_generator)
+y_pred_classes = np.argmax(y_pred, axis=1)
+y_true = test_generator.classes
+
+# Confusion matrix
+cm = confusion_matrix(y_true, y_pred_classes)
+class_names = list(test_generator.class_indices.keys())
+
+# Plot
+plt.figure(figsize=(10, 8))
+sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', 
+            xticklabels=class_names, 
+            yticklabels=class_names,
+            cbar_kws={'label': 'Count'},
+            annot_kws={'size': 14})
+plt.title('Confusion Matrix', fontsize=16, fontweight='bold', pad=20)
+plt.xlabel('Predicted Label', fontsize=14)
+plt.ylabel('True Label', fontsize=14)
+plt.tight_layout()
+plt.show()
+
+# Classification report
+print("\n" + "=" * 60)
+print("📊 DETAILED CLASSIFICATION REPORT")
+print("=" * 60)
+print(classification_report(y_true, y_pred_classes, 
+                           target_names=class_names,
+                           digits=4))
+print("=" * 60)
+```
+
+Cell 10: PER-CLASS ACCURACY
+```python
+from sklearn.metrics import accuracy_score
+
+print("\n" + "=" * 60)
+print("📊 PER-CLASS ACCURACY")
+print("=" * 60)
+
+for i, class_name in enumerate(class_names):
+    class_indices = y_true == i
+    class_acc = accuracy_score(
+        y_true[class_indices], 
+        y_pred_classes[class_indices]
+    )
+    class_count = np.sum(class_indices)
+    print(f"{class_name:15} Accuracy: {class_acc*100:6.2f}%  (Samples: {class_count})")
+
+print("=" * 60)
+
+# Overall accuracy
+overall_acc = accuracy_score(y_true, y_pred_classes)
+print(f"\n🎯 OVERALL ACCURACY: {overall_acc*100:.2f}%")
+print("=" * 60)
+```
+
+
+OPTION 2: USE EXISTING PRE-TRAINED MODEL
+-----------------------------------------
+
+If training time is limited during demo:
+
+Cell: Load Pre-trained Model
+```python
+# Upload your saved model
+from google.colab import files
+uploaded = files.upload()  # Upload model.h5 file
+
+# Load model
+model = keras.models.load_model('chest_xray_model.h5')
+
+# Evaluate immediately
+test_results = model.evaluate(test_generator, verbose=1)
+
+print(f"\n🎯 Model Accuracy: {test_results[1]*100:.2f}%")
+```
+
+
+OPTION 3: QUICK DEMO WITH SAMPLE PREDICTIONS
+--------------------------------------------
+
+Cell: Show Sample Predictions
+```python
+import matplotlib.pyplot as plt
+from tensorflow.keras.preprocessing import image
+
+# Get sample images
+sample_images, sample_labels = next(test_generator)
+
+# Predict
+predictions = model.predict(sample_images)
+predicted_classes = np.argmax(predictions, axis=1)
+true_classes = np.argmax(sample_labels, axis=1)
+
+# Display
+fig, axes = plt.subplots(2, 4, figsize=(16, 8))
+axes = axes.ravel()
+
+for i in range(8):
+    axes[i].imshow(sample_images[i])
+    
+    true_label = class_names[true_classes[i]]
+    pred_label = class_names[predicted_classes[i]]
+    confidence = predictions[i][predicted_classes[i]] * 100
+    
+    color = 'green' if true_classes[i] == predicted_classes[i] else 'red'
+    
+    axes[i].set_title(
+        f'True: {true_label}\nPred: {pred_label}\nConf: {confidence:.1f}%',
+        color=color, fontsize=10, fontweight='bold'
+    )
+    axes[i].axis('off')
+
+plt.tight_layout()
+plt.show()
+
+# Calculate accuracy from these samples
+correct = np.sum(predicted_classes == true_classes)
+print(f"\n✅ Correct predictions: {correct}/8 ({correct/8*100:.1f}%)")
+```
+
+
+TIME ESTIMATES FOR DEMO
+-----------------------
+
+Full Training Demo:
+- Setup: 5 minutes
+- Training (10 epochs): 15-20 minutes with GPU
+- Evaluation: 2 minutes
+- Total: ~25-30 minutes
+
+Quick Demo (Pre-trained):
+- Setup: 5 minutes
+- Load model & evaluate: 2 minutes
+- Show results: 3 minutes
+- Total: ~10 minutes
+
+
+WHAT TO TELL YOUR MENTOR
+-------------------------
+
+"I will demonstrate the model accuracy by:
+
+1. Running the model training live in Google Colab
+2. Showing real-time training progress with accuracy metrics
+3. Evaluating on test dataset to show final accuracy
+4. Displaying confusion matrix and classification report
+5. Showing sample predictions with confidence scores
+
+The model achieves [X]% accuracy on the test dataset, which you can 
+verify by watching the code execute in real-time."
+
+
+================================================================================
+SUMMARY OF ANSWERS
+================================================================================
+
+Question 1: Dataset Types and Links
+✓ 6 main datasets: Chest X-Ray, COVID-19, Brain MRI, Diabetic Retinopathy,
+  Skin Lesion, Tuberculosis
+✓ Each with Kaggle links provided
+✓ Connected through unified preprocessing pipeline (data_loader.py, 
+  preprocessing.py, config.py)
+
+Question 2: Merged Dataset Location
+✓ Datasets are NOT merged - kept separate in data/ directory
+✓ Same pipeline processes all datasets
+✓ Code location: src/data_loader.py (MedicalDataLoader class)
+✓ Can be combined dynamically if needed
+
+Question 3: Brain Image Analysis
+✓ Brain image only works with brain-trained model
+✓ Other datasets won't work for brain images
+✓ System uses modality selection to route to correct model
+✓ Multi-modal approach possible with combined training
+
+Question 4: Showing Accuracy in Colab
+✓ Complete Colab notebook code provided
+✓ Live training demonstration possible
+✓ Shows accuracy, confusion matrix, classification report
+✓ Can use pre-trained model for quick demo
+✓ Estimated time: 10-30 minutes depending on approach
+
+================================================================================
+END OF ANSWERS
+================================================================================

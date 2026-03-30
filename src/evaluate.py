@@ -677,6 +677,191 @@ class GradCAM:
             plt.close()
 
 
+# =============================================================================
+# STANDALONE EVALUATION METRICS FUNCTIONS
+# =============================================================================
+# These functions can be used independently or by the dashboard
+
+def compute_evaluation_metrics(y_true: np.ndarray, y_pred: np.ndarray, average: str = 'weighted') -> Dict:
+    """
+    Compute core evaluation metrics: Accuracy, Precision, Recall, F1-Score.
+    
+    This function provides a simple, reusable way to calculate metrics
+    that can be called from anywhere in the project (including dashboard).
+    
+    Args:
+        y_true: Array of true labels (ground truth)
+        y_pred: Array of predicted labels
+        average: Averaging method for multi-class ('micro', 'macro', 'weighted')
+                 - 'micro': Calculate metrics globally
+                 - 'macro': Calculate metrics for each class, then average
+                 - 'weighted': Calculate metrics for each class, weighted by support
+    
+    Returns:
+        Dictionary containing all metrics
+        
+    Example:
+        >>> y_true = [0, 1, 1, 0, 1]
+        >>> y_pred = [0, 1, 0, 0, 1]
+        >>> metrics = compute_evaluation_metrics(y_true, y_pred)
+        >>> print(f"Accuracy: {metrics['accuracy']:.2%}")
+    
+    How Metrics are Computed:
+    -------------------------
+    1. ACCURACY = (TP + TN) / (TP + TN + FP + FN)
+       - Proportion of correct predictions out of all predictions
+       - Example: 80 correct out of 100 = 80% accuracy
+    
+    2. PRECISION = TP / (TP + FP)
+       - Of all positive predictions, how many were actually positive
+       - "How precise are the positive predictions?"
+       - High precision = few false alarms
+    
+    3. RECALL = TP / (TP + FN)
+       - Of all actual positives, how many were correctly identified
+       - Also called Sensitivity or True Positive Rate
+       - High recall = few missed cases
+    
+    4. F1-SCORE = 2 * (Precision * Recall) / (Precision + Recall)
+       - Harmonic mean of Precision and Recall
+       - Balances both metrics into a single score
+       - Useful when you need balance between precision and recall
+    
+    Where:
+        TP = True Positives (correctly predicted positive)
+        TN = True Negatives (correctly predicted negative)
+        FP = False Positives (incorrectly predicted positive)
+        FN = False Negatives (incorrectly predicted negative)
+    """
+    # Convert to numpy arrays if needed
+    y_true = np.asarray(y_true)
+    y_pred = np.asarray(y_pred)
+    
+    # Calculate core metrics using sklearn
+    metrics = {
+        'accuracy': accuracy_score(y_true, y_pred),
+        'precision': precision_score(y_true, y_pred, average=average, zero_division=0),
+        'recall': recall_score(y_true, y_pred, average=average, zero_division=0),
+        'f1_score': f1_score(y_true, y_pred, average=average, zero_division=0)
+    }
+    
+    # Add percentage versions for easy display
+    metrics['accuracy_pct'] = metrics['accuracy'] * 100
+    metrics['precision_pct'] = metrics['precision'] * 100
+    metrics['recall_pct'] = metrics['recall'] * 100
+    metrics['f1_score_pct'] = metrics['f1_score'] * 100
+    
+    # Add sample counts
+    metrics['total_samples'] = len(y_true)
+    metrics['correct_predictions'] = int(np.sum(y_true == y_pred))
+    metrics['incorrect_predictions'] = int(np.sum(y_true != y_pred))
+    
+    return metrics
+
+
+def display_metrics(metrics: Dict, title: str = "Evaluation Metrics") -> None:
+    """
+    Display evaluation metrics in a clean, formatted way.
+    
+    Args:
+        metrics: Dictionary from compute_evaluation_metrics()
+        title: Title for the display
+        
+    Example:
+        >>> metrics = compute_evaluation_metrics(y_true, y_pred)
+        >>> display_metrics(metrics, "Model Performance")
+    """
+    print("\n" + "=" * 60)
+    print(f"📊 {title}")
+    print("=" * 60)
+    print(f"  Total Samples:      {metrics['total_samples']}")
+    print(f"  Correct:            {metrics['correct_predictions']}")
+    print(f"  Incorrect:          {metrics['incorrect_predictions']}")
+    print("-" * 60)
+    print(f"  ACCURACY:           {metrics['accuracy']:.4f}  ({metrics['accuracy_pct']:.2f}%)")
+    print(f"  PRECISION:          {metrics['precision']:.4f}  ({metrics['precision_pct']:.2f}%)")
+    print(f"  RECALL:             {metrics['recall']:.4f}  ({metrics['recall_pct']:.2f}%)")
+    print(f"  F1-SCORE:           {metrics['f1_score']:.4f}  ({metrics['f1_score_pct']:.2f}%)")
+    print("=" * 60 + "\n")
+
+
+def get_metrics_for_dashboard(y_true: np.ndarray, y_pred: np.ndarray) -> Dict:
+    """
+    Get evaluation metrics formatted for dashboard display.
+    
+    Returns metrics in a format optimized for UI/dashboard integration.
+    
+    Args:
+        y_true: Array of true labels
+        y_pred: Array of predicted labels
+        
+    Returns:
+        Dictionary with dashboard-ready metrics
+        
+    Example:
+        >>> dashboard_data = get_metrics_for_dashboard(y_true, y_pred)
+        >>> st.metric("Accuracy", f"{dashboard_data['accuracy_display']}")
+    """
+    metrics = compute_evaluation_metrics(y_true, y_pred)
+    
+    return {
+        'accuracy': metrics['accuracy'],
+        'precision': metrics['precision'],
+        'recall': metrics['recall'],
+        'f1_score': metrics['f1_score'],
+        'accuracy_display': f"{metrics['accuracy_pct']:.1f}%",
+        'precision_display': f"{metrics['precision_pct']:.1f}%",
+        'recall_display': f"{metrics['recall_pct']:.1f}%",
+        'f1_score_display': f"{metrics['f1_score_pct']:.1f}%",
+        'total_samples': metrics['total_samples'],
+        'correct': metrics['correct_predictions'],
+        'incorrect': metrics['incorrect_predictions']
+    }
+
+
+def evaluate_predictions(y_true, y_pred, class_names: List[str] = None, verbose: bool = True) -> Dict:
+    """
+    Complete evaluation of model predictions with optional class names.
+    
+    This is a convenience function that combines metric computation,
+    display, and optional per-class breakdown.
+    
+    Args:
+        y_true: True labels
+        y_pred: Predicted labels  
+        class_names: Optional list of class names for detailed report
+        verbose: Whether to print results
+        
+    Returns:
+        Complete metrics dictionary
+    """
+    # Compute core metrics
+    metrics = compute_evaluation_metrics(y_true, y_pred)
+    
+    # Display if verbose
+    if verbose:
+        display_metrics(metrics)
+    
+    # Add confusion matrix
+    metrics['confusion_matrix'] = confusion_matrix(y_true, y_pred)
+    
+    # Add classification report if class names provided
+    if class_names:
+        metrics['classification_report'] = classification_report(
+            y_true, y_pred, target_names=class_names, output_dict=True
+        )
+        
+        if verbose:
+            print("📋 Classification Report:")
+            print(classification_report(y_true, y_pred, target_names=class_names))
+    
+    return metrics
+
+
+# =============================================================================
+# MODULE MAIN
+# =============================================================================
+
 if __name__ == "__main__":
     print("Medical Model Evaluation Module")
     print("=" * 50)
@@ -685,24 +870,36 @@ if __name__ == "__main__":
     print("  2. Confusion matrix visualization")
     print("  3. ROC and Precision-Recall curves")
     print("  4. GradCAM for model interpretability")
+    print("  5. compute_evaluation_metrics() - Simple metrics calculation")
+    print("  6. get_metrics_for_dashboard() - Dashboard-ready metrics")
     
     print("\nExample usage:")
     print("""
     from src.evaluate import MedicalModelEvaluator, GradCAM
+    from src.evaluate import compute_evaluation_metrics, display_metrics
     
-    # Load model and test data
+    # ===== Simple Metrics Calculation =====
+    y_true = [0, 1, 1, 0, 1, 0, 1, 1]
+    y_pred = [0, 1, 0, 0, 1, 0, 1, 1]
+    
+    # Calculate metrics
+    metrics = compute_evaluation_metrics(y_true, y_pred)
+    display_metrics(metrics, "Model Evaluation Results")
+    
+    # Get metrics for dashboard
+    from src.evaluate import get_metrics_for_dashboard
+    dashboard_metrics = get_metrics_for_dashboard(y_true, y_pred)
+    print(f"Dashboard ready: {dashboard_metrics['accuracy_display']}")
+    
+    # ===== Full Model Evaluation =====
     model = keras.models.load_model("models/best_model.keras")
     
-    # Create evaluator
     evaluator = MedicalModelEvaluator(
         model, 
         class_names=["Normal", "Pneumonia"]
     )
     
-    # Evaluate
     results = evaluator.evaluate(test_generator)
-    
-    # Generate full report
     evaluator.generate_full_report()
     
     # Grad-CAM visualization
@@ -710,3 +907,16 @@ if __name__ == "__main__":
     heatmap = gradcam.generate_heatmap(test_image)
     gradcam.visualize(test_image, heatmap)
     """)
+    
+    # Demo with sample data
+    print("\n" + "=" * 50)
+    print("DEMO: Running with sample data")
+    print("=" * 50)
+    
+    # Sample predictions
+    y_true_demo = np.array([0, 1, 1, 0, 1, 0, 1, 1, 0, 1])
+    y_pred_demo = np.array([0, 1, 0, 0, 1, 0, 1, 1, 0, 1])
+    
+    # Calculate and display metrics
+    demo_metrics = compute_evaluation_metrics(y_true_demo, y_pred_demo)
+    display_metrics(demo_metrics, "Demo Evaluation Results")

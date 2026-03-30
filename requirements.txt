@@ -38,6 +38,10 @@ tqdm>=4.65.0
 python-dotenv>=1.0.0
 gradio>=3.40.0
 
+# Database
+pymongo>=4.5.0
+dnspython>=2.4.0
+
 # Model Interpretability
 grad-cam>=1.4.0
 

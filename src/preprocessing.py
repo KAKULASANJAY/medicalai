@@ -137,7 +137,7 @@ class MedicalImagePreprocessor:
                 raise ValueError(f"Could not load image: {image_path}")
             image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
             logger.info(f"Loaded image: {image_path}, shape: {image.shape}")
-            
+             
         return image
     
     def gaussian_filtering(self, image: np.ndarray) -> np.ndarray:
