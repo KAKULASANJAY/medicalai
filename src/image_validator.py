@@ -15,11 +15,18 @@ Version: 2.0
 import numpy as np
 import cv2
 import os
+import urllib.request
 from typing import Tuple, Dict, List, Optional
 from dataclasses import dataclass
 from enum import Enum
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODELS_DIR = os.path.join(PROJECT_ROOT, "models")
+
+try:
+    import gdown  # Optional: only needed for Google Drive model URLs
+except Exception:
+    gdown = None
 
 class ValidationStatus(Enum):
     """Validation result status codes."""
@@ -935,6 +942,7 @@ MODALITY_MODEL_MAPPING = {
     "Chest X-Ray": {
         "model_files": [
             "models/chest_x-ray_model.keras",  # Primary model (with hyphen)
+            "models/chest_model.h5",          # Deployment alias
         ],
         "class_names": ["ABNORMAL", "NORMAL"],  # Alphabetical order
         "datasets": ["chest_x-ray"],
@@ -948,6 +956,7 @@ MODALITY_MODEL_MAPPING = {
     "Brain MRI": {
         "model_files": [
             "models/brain_mri_model.keras",  # Primary model
+            "models/brain_model.h5",         # Deployment alias
         ],
         "class_names": ["NO_TUMOR", "TUMOR"],  # Alphabetical order
         "datasets": ["brain_mri"],
@@ -961,6 +970,7 @@ MODALITY_MODEL_MAPPING = {
     "CT Scan": {
         "model_files": [
             "models/ct_scan_model.keras",  # Primary model
+            "models/ct_model.h5",          # Deployment alias
         ],
         "class_names": ["ABNORMAL", "NORMAL"],  # Alphabetical order
         "datasets": ["ct_scan"],
@@ -974,6 +984,7 @@ MODALITY_MODEL_MAPPING = {
     "Dermoscopy": {
         "model_files": [
             "models/dermoscopy_model.keras",  # Primary model
+            "models/dermoscopy_model.h5",     # Deployment alias
         ],
         "class_names": ["BENIGN", "MALIGNANT"],  # Alphabetical order
         "datasets": ["dermoscopy"],
@@ -987,6 +998,7 @@ MODALITY_MODEL_MAPPING = {
     "Retinal Scan": {
         "model_files": [
             "models/retinal_scan_model.keras",  # Primary model (with underscore)
+            "models/retinal_model.h5",          # Deployment alias
         ],
         "class_names": ["DR", "NO_DR"],  # Alphabetical order
         "datasets": ["retinal_scan"],
@@ -1011,6 +1023,75 @@ MODALITY_MODEL_MAPPING = {
 }
 
 
+MODEL_URL_ENV_BY_MODALITY = {
+    "Chest X-Ray": "MODEL_URL_CHEST",
+    "Brain MRI": "MODEL_URL_BRAIN",
+    "CT Scan": "MODEL_URL_CT",
+    "Dermoscopy": "MODEL_URL_DERMOSCOPY",
+    "Retinal Scan": "MODEL_URL_RETINAL",
+}
+
+
+def _download_file(url: str, destination_path: str) -> bool:
+    """Download a model file from Google Drive or direct URL."""
+    os.makedirs(os.path.dirname(destination_path), exist_ok=True)
+
+    try:
+        if "drive.google.com" in url:
+            if gdown is None:
+                print("❌ gdown not installed; cannot download Google Drive model URL.")
+                return False
+            gdown.download(url, destination_path, quiet=False, fuzzy=True)
+        else:
+            urllib.request.urlretrieve(url, destination_path)
+
+        return os.path.exists(destination_path) and os.path.getsize(destination_path) > 0
+    except Exception as e:
+        print(f"❌ Model download failed: {e}")
+        return False
+
+
+def _ensure_model_available(modality: str, candidate_paths: List[str]) -> Optional[str]:
+    """
+    Ensure at least one model for a modality exists locally.
+
+    Download behavior:
+    1) Uses modality-level env URL, e.g., MODEL_URL_BRAIN
+    2) Falls back to MODEL_URL_<filename_without_ext_upper>
+       e.g., MODEL_URL_BRAIN_MRI_MODEL
+    """
+    # If already available, return immediately.
+    for p in candidate_paths:
+        if os.path.exists(p):
+            return p
+
+    # Try download to the first candidate path.
+    if not candidate_paths:
+        return None
+
+    target_path = candidate_paths[0]
+    filename = os.path.basename(target_path)
+    filename_env = f"MODEL_URL_{os.path.splitext(filename)[0].upper().replace('-', '_')}"
+    modality_env = MODEL_URL_ENV_BY_MODALITY.get(modality)
+
+    download_url = None
+    if modality_env:
+        download_url = os.getenv(modality_env)
+    if not download_url:
+        download_url = os.getenv(filename_env)
+
+    if not download_url:
+        return None
+
+    print(f"⬇️ Downloading model for {modality} to {target_path}")
+    ok = _download_file(download_url, target_path)
+    if ok:
+        print(f"✅ Downloaded model: {target_path}")
+        return target_path
+
+    return None
+
+
 def get_model_for_modality(modality: str) -> Tuple[Optional[str], List[str], Dict]:
     """
     Get the appropriate model and settings for a modality.
@@ -1026,15 +1107,16 @@ def get_model_for_modality(modality: str) -> Tuple[Optional[str], List[str], Dic
     
     config = MODALITY_MODEL_MAPPING[modality]
     
-    # Find first available model file
-    model_path = None
+    # Resolve relative candidates under project root.
+    candidate_paths = []
     for model_file in config['model_files']:
         candidate_path = model_file
         if not os.path.isabs(candidate_path):
             candidate_path = os.path.join(PROJECT_ROOT, candidate_path)
-        if os.path.exists(candidate_path):
-            model_path = candidate_path
-            break
+        candidate_paths.append(candidate_path)
+
+    # Find local model first, otherwise auto-download if URL configured.
+    model_path = _ensure_model_available(modality, candidate_paths)
     
     return model_path, config['class_names'], config['preprocessing']
 

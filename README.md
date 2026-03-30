@@ -65,6 +65,51 @@ streamlit run app/streamlit_app.py
 
 ---
 
+## 🌐 Deployment (Render / Hugging Face / Streamlit Cloud)
+
+### Model Loading Behavior
+
+- The app always uses **relative model paths** under `models/`.
+- If a model file is missing, it can auto-download from a URL using environment variables.
+
+Supported model filenames:
+- `models/chest_x-ray_model.keras` or `models/chest_model.h5`
+- `models/brain_mri_model.keras` or `models/brain_model.h5`
+- `models/ct_scan_model.keras` or `models/ct_model.h5`
+- `models/dermoscopy_model.keras` or `models/dermoscopy_model.h5`
+- `models/retinal_scan_model.keras` or `models/retinal_model.h5`
+
+### Optional Environment Variables For Auto-Download
+
+Set one URL per modality (Google Drive / Hugging Face / direct file URL):
+
+- `MODEL_URL_CHEST`
+- `MODEL_URL_BRAIN`
+- `MODEL_URL_CT`
+- `MODEL_URL_DERMOSCOPY`
+- `MODEL_URL_RETINAL`
+
+Notes:
+- Google Drive URLs are supported via `gdown`.
+- Direct HTTP/HTTPS file URLs are supported.
+
+### Render (Recommended)
+
+1. Push code to GitHub (including `models/` if possible).
+2. In Render, create a new Blueprint/Web Service from the repo.
+3. Use the existing `render.yaml` in the project root.
+4. Add model URL env variables only if models are not in repository.
+5. Deploy and open the generated URL.
+
+### Hugging Face Spaces
+
+1. Create a new Space (Streamlit SDK).
+2. Push project files (`app/`, `src/`, `requirements.txt`, optionally `models/`).
+3. If models are not uploaded, set `MODEL_URL_*` secrets in Space settings.
+4. Launch app and test with sample images.
+
+---
+
 ## 📋 Table of Contents
 
 1. [Project Overview](#-project-overview)
